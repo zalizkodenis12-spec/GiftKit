@@ -11,7 +11,50 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="GiftKit" />
+    <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+    <meta
+      name="description"
+      content="GiftKit — крос-маркет термінал для трейдингу та аналітики Telegram Gifts (NFT) на блокчейні TON. Сканер у реальному часі (Portals, MRKT, Tonnel, Getgems, Fragment), Fair Value, ліквідність, візуальна AI-оцінка, пошук двійників 1:1, 24/7 Снайпер та портфель з Auto-Undercut."
+    />
+    <link rel="canonical" href="https://giftkit-ten.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GiftKit" />
+    <meta property="og:title" content="GiftKit — TON NFT & Telegram Gifts Terminal" />
+    <meta
+      property="og:description"
+      content="Крос-маркет сканер, Fair Value, ліквідність, візуальна AI-оцінка, пошук двійників 1:1, Снайпер 24/7 та портфель для Telegram Gifts на Portals, MRKT, Tonnel, Getgems і Fragment."
+    />
+    <meta property="og:url" content="https://giftkit-ten.vercel.app/" />
+    <meta property="og:image" content="https://giftkit-ten.vercel.app/icon-512.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="GiftKit — TON NFT & Telegram Gifts Terminal" />
+    <meta
+      name="twitter:description"
+      content="Сканер 5 маркетів (Portals, MRKT, Tonnel, Getgems, Fragment), Fair Value, ліквідність, двійники 1:1 та 24/7 Снайпер для Telegram Gifts на TON."
+    />
+    <meta name="twitter:image" content="https://giftkit-ten.vercel.app/icon-512.png" />
     <title>GiftKit</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "GiftKit",
+        "url": "https://giftkit-ten.vercel.app/",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Web, iOS, Android, Telegram Mini App",
+        "inLanguage": "uk",
+        "description": "Крос-маркет аналітичний термінал та снайпер для купівлі, перепродажу (фліпу) та оцінки Telegram Gifts (NFT) на блокчейні TON across Portals, MRKT, Tonnel, Getgems та Fragment.",
+        "featureList": [
+          "Крос-маркет сканер у реальному часі: Portals, MRKT, Tonnel, Getgems, Fragment",
+          "Розрахунок Fair Value, дисконту, чистого профіту та калькулятор фліпу",
+          "Оцінка ліквідності колекцій (8–99) за продажами 24г, об'ємом та обіговістю стакана",
+          "Візуальна AI-оцінка естетики (Очі GiftKit) та розпізнавання красивих номерів",
+          "Пошук візуальних двійників 1:1 по вигляду на всіх 5 маркетах",
+          "Автономний 24/7 Снайпер з алертами в Telegram-бот @GiftKit_bot та радар оферів",
+          "Портфель з контролем флору та Auto-Undercut"
+        ]
+      }
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" href="/giftkit-logo.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -24,7 +67,23 @@
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body class="bg-[#F4F7FB] text-[#0B1120] antialiased selection:bg-[#E8F5FE] selection:text-[#0077C8]">
-    <div id="root"></div>
+    <div id="root">
+      <main style="max-width:760px;margin:32px auto;padding:20px;font-family:Inter,system-ui,sans-serif;color:#0B1120;">
+        <h1>GiftKit — Термінал аналітики та трейдингу Telegram Gifts (NFT) на TON</h1>
+        <p>
+          GiftKit об'єднує 5 маркетплейсів Telegram-подарків в одному інтерфейсі (Telegram Mini App + PWA для телефону та ПК):
+          <strong>Portals</strong>, <strong>MRKT</strong>, <strong>Tonnel</strong>, <strong>Getgems</strong> та <strong>Fragment</strong>.
+        </p>
+        <h2>Основні модулі GiftKit</h2>
+        <ul>
+          <li><strong>Сканер:</strong> жива стрічка лотів із 5 маркетів, Fair Value, дисконт, чистий профіт після комісій, арбітраж між маркетами та прямий перехід на покупку.</li>
+          <li><strong>Аналітика (X-Ray):</strong> графіки 124+ колекцій, флори моделей і фонів, трендові фони 24г, оцінка ліквідності (8–99) та активність китів.</li>
+          <li><strong>Снайпер 24/7 і Офери:</strong> правила відстеження вигідних лотів з миттєвими алертами в бот <code>@GiftKit_bot</code>, радар Bid-Ask спредів і пошук <strong>Двійників 1:1 по вигляду</strong>.</li>
+          <li><strong>Візуальна AI-оцінка (Очі GiftKit):</strong> аналіз гармонії палітри, монохрому, символів та преміальних номерів.</li>
+          <li><strong>Портфель:</strong> відстеження куплених NFT, PnL у TON, захист мінімальної ціни та Auto-Undercut.</li>
+        </ul>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

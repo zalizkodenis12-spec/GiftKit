@@ -1,0 +1,14 @@
+# GiftKit — TON NFT & Telegram Gifts Terminal
+
+> Web & Telegram Mini App (`@GiftKit_bot`) for cross-market analytics, flipping, sniping, and portfolio tracking of tokenized Telegram Gifts on The Open Network (TON).
+
+- URL: https://giftkit-ten.vercel.app/
+- Telegram Bot: https://t.me/GiftKit_bot
+- Supported Marketplaces: Portals, MRKT, Tonnel, Getgems, Fragment
+
+## Key Capabilities
+- **Cross-Market Live Scanner:** Real-time listings across all 5 TON gift marketplaces with Fair Value, discount %, net flip profit after market fees, and direct deep-links to each lot.
+- **Analytics & X-Ray:** 124+ collections, model/backdrop trait floors, 24h trending backdrops, liquidity score (8-99 based on 24h sales, 24h volume, and orderbook turnover), wash-trade risk detection, and whale activity.
+- **Visual AI ("Очі GiftKit"):** Aesthetic & palette harmony scoring, monochrome detection, and nice-number pattern recognition.
+- **Visual 1:1 Twins Finder:** Perceptual CIELAB color-distance matching across all 5 markets to evaluate lookalike demand and pricing.
+- **24/7 Sniper & Offer Radar:** Automated Telegram alerts, bid-ask spread radar, and portfolio PnL tracking with Auto-Undercut.
