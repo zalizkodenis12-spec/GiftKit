@@ -103,6 +103,7 @@ class Database:
                 max_price REAL DEFAULT 500.0,
                 min_discount_percent REAL DEFAULT 15.0,
                 rare_combo_only INTEGER DEFAULT 0,
+                monochrome_only INTEGER DEFAULT 0,
                 markets_json TEXT DEFAULT '["portals","getgems","mrkt","tonnel"]',
                 mode TEXT DEFAULT 'alert',
                 enabled INTEGER DEFAULT 1,
@@ -210,6 +211,10 @@ class Database:
             if tbl == "portfolio_items" and "listing_json" not in cols:
                 await self.conn.execute(
                     "ALTER TABLE portfolio_items ADD COLUMN listing_json TEXT DEFAULT ''"
+                )
+            if tbl == "sniper_rules" and "monochrome_only" not in cols:
+                await self.conn.execute(
+                    "ALTER TABLE sniper_rules ADD COLUMN monochrome_only INTEGER DEFAULT 0"
                 )
 
         await self.conn.commit()
@@ -497,8 +502,8 @@ class Database:
                     INSERT INTO sniper_rules (
                         id, user_id, name, collection_short_name, collection_name, model_filter,
                         backdrop_filter, max_price, min_discount_percent, rare_combo_only,
-                        markets_json, mode, enabled, hits_count, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        monochrome_only, markets_json, mode, enabled, hits_count, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         rid,
@@ -511,6 +516,7 @@ class Database:
                         float(r.get("max_price", 500.0)),
                         float(r.get("min_discount_percent", 15.0)),
                         1 if r.get("rare_combo_only") else 0,
+                        1 if r.get("monochrome_only") else 0,
                         markets_json,
                         str(r.get("mode") or "alert"),
                         1 if r.get("enabled", True) else 0,
@@ -524,8 +530,8 @@ class Database:
                     INSERT INTO sniper_rules (
                         user_id, name, collection_short_name, collection_name, model_filter,
                         backdrop_filter, max_price, min_discount_percent, rare_combo_only,
-                        markets_json, mode, enabled, hits_count, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        monochrome_only, markets_json, mode, enabled, hits_count, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         uid,
@@ -537,6 +543,7 @@ class Database:
                         float(r.get("max_price", 500.0)),
                         float(r.get("min_discount_percent", 15.0)),
                         1 if r.get("rare_combo_only") else 0,
+                        1 if r.get("monochrome_only") else 0,
                         markets_json,
                         str(r.get("mode") or "alert"),
                         1 if r.get("enabled", True) else 0,
@@ -775,6 +782,7 @@ class Database:
             "max_price": float(row["max_price"]),
             "min_discount_percent": float(row["min_discount_percent"]),
             "rare_combo_only": bool(row["rare_combo_only"]),
+            "monochrome_only": bool(row["monochrome_only"]) if "monochrome_only" in row.keys() else False,
             "markets": markets,
             "mode": row["mode"] or "alert",
             "enabled": bool(row["enabled"]),
@@ -816,8 +824,8 @@ class Database:
             INSERT INTO sniper_rules (
                 user_id, name, collection_short_name, collection_name, model_filter,
                 backdrop_filter, max_price, min_discount_percent, rare_combo_only,
-                markets_json, mode, enabled, hits_count, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                monochrome_only, markets_json, mode, enabled, hits_count, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
             """,
             (
                 uid,
@@ -829,6 +837,7 @@ class Database:
                 float(data.get("max_price", 500.0)),
                 float(data.get("min_discount_percent", 15.0)),
                 1 if data.get("rare_combo_only") else 0,
+                1 if data.get("monochrome_only") else 0,
                 markets_json,
                 data.get("mode", "alert"),
                 1 if data.get("enabled", True) else 0,
@@ -862,13 +871,14 @@ class Database:
             "max_price": "max_price",
             "min_discount_percent": "min_discount_percent",
             "rare_combo_only": "rare_combo_only",
+            "monochrome_only": "monochrome_only",
             "mode": "mode",
             "enabled": "enabled",
         }
         for key, col in mapping.items():
             if key in updates and updates[key] is not None:
                 val = updates[key]
-                if key in {"rare_combo_only", "enabled"}:
+                if key in {"rare_combo_only", "monochrome_only", "enabled"}:
                     val = 1 if val else 0
                 elif key == "collection_short_name":
                     val = str(val).strip().lower()

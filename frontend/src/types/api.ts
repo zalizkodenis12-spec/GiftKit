@@ -313,6 +313,7 @@ export interface SniperRule {
   max_price: number | null;
   min_discount_percent: number;
   rare_combo_only: boolean;
+  monochrome_only?: boolean;
   markets: string[];
   mode: 'alert' | 'autobuy';
   enabled: boolean;
@@ -329,6 +330,7 @@ export interface CreateSniperRulePayload {
   max_price: number | null;
   min_discount_percent: number;
   rare_combo_only: boolean;
+  monochrome_only: boolean;
   markets: string[];
   mode: 'alert' | 'autobuy';
   enabled: boolean;

@@ -679,15 +679,19 @@ class AnalyticsEngine:
             item.verdict = "OVERPRICED"
             item.verdict_label = f"Переоцінено ({item.discount_percent:.0f}%)"
 
-    async def _enrich_listings_with_visuals(self, listings: list[AnalyzedListing]) -> None:
+    async def _enrich_listings_with_visuals(
+        self,
+        listings: list[AnalyzedListing],
+        max_pixel_targets: int = 28,
+    ) -> None:
         """Run bounded-concurrency Pillow pixel visual analysis with strict latency budget (<1.8s)."""
         if not listings:
             return
         from backend.services.visual_analyzer import _heuristic_fallback_from_attributes
 
-        # Pixel-analyze top 28 candidates concurrently (sem=12, timeout=1.3s), instant heuristic for tail
-        pixel_targets = listings[:28]
-        tail_targets = listings[28:]
+        # Pixel-analyze top candidates concurrently (sem=12, timeout=1.3s), instant heuristic for tail
+        pixel_targets = listings[:max_pixel_targets]
+        tail_targets = listings[max_pixel_targets:]
         sem = asyncio.Semaphore(12)
 
         applied_bonus: dict[str, float] = {}

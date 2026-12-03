@@ -132,6 +132,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
     max_price: 50,
     min_discount_percent: 15,
     rare_combo_only: false,
+    monochrome_only: false,
     markets: ['portals', 'getgems', 'mrkt', 'tonnel'],
     mode: 'alert',
     enabled: true,
@@ -296,6 +297,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
         max_price: 50,
         min_discount_percent: 15,
         rare_combo_only: false,
+        monochrome_only: false,
         markets: ['portals', 'getgems', 'mrkt', 'tonnel'],
         mode: 'alert',
         enabled: true,
@@ -565,6 +567,11 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                           {rule.model_filter ? ` · Модель: ${rule.model_filter}` : ''}
                           {rule.backdrop_filter ? ` · Фон: ${rule.backdrop_filter}` : ''}
                         </p>
+                        {rule.monochrome_only && (
+                          <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-[#0B1120] text-white text-[10px] font-bold">
+                            Тільки Монохром
+                          </span>
+                        )}
                       </div>
 
                       {/* ON/OFF Switch */}
@@ -1316,10 +1323,25 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                 </div>
               </div>
 
+              <label className="flex items-center justify-between p-3 rounded-xl bg-[#F4F7FB] border border-[#CBD5E1] cursor-pointer">
+                <span className="font-bold text-[#0B1120] flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-[#0098EA]" />
+                  Тільки Монохром (в тон фону)
+                </span>
+                <input
+                  type="checkbox"
+                  checked={ruleForm.monochrome_only}
+                  onChange={(e) =>
+                    setRuleForm({ ...ruleForm, monochrome_only: e.target.checked })
+                  }
+                  className="w-4 h-4 accent-[#0098EA]"
+                />
+              </label>
+
               <label className="flex items-center justify-between p-3 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] cursor-pointer">
                 <span className="font-bold text-[#0B1120] flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-[#0098EA]" />
-                  Тільки рідкісні комбо (Monochrome / Gold)
+                  Тільки рідкісні комбо (пара трейтів)
                 </span>
                 <input
                   type="checkbox"

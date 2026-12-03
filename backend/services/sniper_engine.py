@@ -26,18 +26,29 @@ def _effective_reference_floor(listing: AnalyzedListing) -> float:
     return max(float(listing.collection_floor or 0.0), float(listing.model_floor or 0.0))
 
 
-def _collect_gem_reasons(listing: AnalyzedListing) -> list[str]:
+def _collect_gem_reasons(
+    listing: AnalyzedListing,
+    allow_monochrome_premium: bool = False,
+) -> list[str]:
     """Return crisp Ukrainian reasons why a listing is genuinely worth flipping."""
     ref_floor = _effective_reference_floor(listing)
-    if (
-        listing.discount_percent <= 0
-        or listing.net_profit_ton <= 0
-        or listing.verdict == "OVERPRICED"
-        or (ref_floor > 0 and listing.price > ref_floor * 1.03)
-    ):
+    if listing.verdict == "OVERPRICED" and not (allow_monochrome_premium and listing.is_monochrome):
         return []
 
-    at_floor = ref_floor <= 0 or listing.price <= ref_floor * 1.03
+    if allow_monochrome_premium and listing.is_monochrome:
+        max_cap = max(ref_floor * 1.28, float(listing.fair_value or 0.0) * 1.04)
+        if ref_floor > 0 and listing.price > max_cap:
+            return []
+    else:
+        max_mult = 1.18 if (listing.is_monochrome and listing.net_profit_ton > 0) else 1.03
+        if (
+            listing.discount_percent <= 0
+            or listing.net_profit_ton <= 0
+            or (ref_floor > 0 and listing.price > ref_floor * max_mult)
+        ):
+            return []
+
+    at_floor = ref_floor <= 0 or listing.price <= ref_floor * (1.28 if (allow_monochrome_premium and listing.is_monochrome) else 1.18 if listing.is_monochrome else 1.03)
     reasons: list[str] = []
 
     # 1. Real Monochrome / Aesthetic Harmony at or below floor
@@ -217,6 +228,9 @@ class SniperEngine:
         if rule.get("rare_combo_only") and not listing.is_rare_combo:
             return False
 
+        if rule.get("monochrome_only") and not listing.is_monochrome:
+            return False
+
         markets = [str(m).lower() for m in (rule.get("markets") or [])]
         if markets and listing.market.lower() not in markets:
             return False
@@ -288,11 +302,22 @@ class SniperEngine:
                     pool.append(item)
 
         # 1. General freshest & best-discount pool
+        has_visual_rule = any(
+            bool(r.get("monochrome_only") or r.get("rare_combo_only") or r.get("backdrop_filter"))
+            for r in rules
+        )
         try:
-            base_items = await analytics_engine.get_analyzed_listings(sort="discount_desc", limit=50)
+            base_items = await analytics_engine.get_analyzed_listings(sort="discount_desc", limit=60)
             _merge(base_items)
         except Exception as exc:
             logger.debug(f"Sniper base pool fetch skipped: {exc}")
+
+        if has_visual_rule:
+            try:
+                newest_items = await analytics_engine.get_analyzed_listings(sort="newest", limit=50)
+                _merge(newest_items)
+            except Exception as exc:
+                logger.debug(f"Sniper newest pool fetch skipped: {exc}")
 
         # 2. Targeted fetches for specific collections in rules
         target_cols: dict[str, float] = {}
@@ -370,7 +395,13 @@ class SniperEngine:
             except Exception as exc:
                 logger.debug(f"Sniper high-budget collections sweep skipped: {exc}")
 
-        pool.sort(key=lambda x: (x.discount_percent, x.net_profit_percent), reverse=True)
+        if has_visual_rule and pool:
+            try:
+                await analytics_engine._enrich_listings_with_visuals(pool[:72], max_pixel_targets=68)
+            except Exception as exc:
+                logger.debug(f"Sniper extended visual enrichment skipped: {exc}")
+
+        pool.sort(key=lambda x: (x.is_monochrome, x.discount_percent, x.net_profit_percent), reverse=True)
         return pool
 
     async def evaluate_once(self, target_user_ids: list[str] | None = None) -> list[dict[str, Any]]:
@@ -408,6 +439,7 @@ class SniperEngine:
 
         listings = await self._gather_candidates_for_rules(rules)
         triggered_alerts: list[dict[str, Any]] = []
+        triggered_rule_ids: set[int] = set()
         now_ts = time.time()
 
         for listing in listings:
@@ -416,27 +448,19 @@ class SniperEngine:
                 continue
 
             ref_floor = _effective_reference_floor(listing)
-            # Hard anti-overpriced & floor guard: never alert on unprofitable or above-model-floor lots
-            if (
-                listing.discount_percent <= 0
-                or listing.net_profit_ton <= 0
-                or listing.verdict == "OVERPRICED"
-                or (ref_floor > 0 and listing.price > ref_floor * 1.03)
-            ):
-                continue
-
-            # Pre-filter: must have at least one genuine trader edge
-            pre_reasons = _collect_gem_reasons(listing)
-            if not pre_reasons:
-                continue
 
             for rule in rules:
                 if not self._listing_matches_rule(listing, rule):
                     continue
 
+                is_mono_rule = bool(rule.get("monochrome_only"))
+                pre_reasons = _collect_gem_reasons(listing, allow_monochrome_premium=is_mono_rule)
+                if not pre_reasons:
+                    continue
+
                 rule_uid = str(rule.get("user_id") or admin_uid).strip()
                 rule_id = int(rule["id"])
-                if now_ts - self._last_rule_alert_ts.get(rule_id, 0.0) < 300.0:
+                if now_ts - self._last_rule_alert_ts.get(rule_id, 0.0) < 45.0:
                     continue
 
                 dedup_key = f"{rule_uid}:{rule_id}:{listing.tg_id or listing.id}"
@@ -450,16 +474,19 @@ class SniperEngine:
                     self._seen_keys.clear()
                 self._seen_keys.add(dedup_key)
 
-                # FINAL GATE: verify finalist with AI Vision / Pixel CV
+                # FINAL GATE: verify finalist with AI Vision / Pixel CV (strict 3.5s budget)
                 try:
                     attrs_dicts = [{"type": a.type, "value": a.value} for a in listing.attributes]
-                    ai_res = await visual_analyzer.evaluate_with_ai_vision(
-                        photo_url=listing.photo_url,
-                        collection_name=listing.collection_name,
-                        number=listing.number,
-                        attributes=attrs_dicts,
-                        price=listing.price,
-                        fair_value=listing.fair_value,
+                    ai_res = await asyncio.wait_for(
+                        visual_analyzer.evaluate_with_ai_vision(
+                            photo_url=listing.photo_url,
+                            collection_name=listing.collection_name,
+                            number=listing.number,
+                            attributes=attrs_dicts,
+                            price=listing.price,
+                            fair_value=listing.fair_value,
+                        ),
+                        timeout=3.5,
                     )
                     listing.visual_score = float(ai_res.get("visual_score", listing.visual_score))
                     listing.visual_tag = str(ai_res.get("visual_tag", listing.visual_tag))
@@ -479,13 +506,19 @@ class SniperEngine:
                     ai_source = "cv_pixels"
                     worth_alert = None
 
+                if is_mono_rule and not listing.is_monochrome:
+                    logger.info(
+                        f"Sniper vetoed {listing.collection_name} #{listing.number} (not monochrome after CV/AI)"
+                    )
+                    continue
+
                 has_strong_math_edge = (
                     (listing.number_bonus_percent >= 14.0 and (ref_floor <= 0 or listing.price <= ref_floor * 1.03))
                     or (
                         listing.symbol_bonus_percent >= 10.0
                         and (ref_floor <= 0 or listing.price <= ref_floor * 1.03)
                     )
-                    or (listing.is_monochrome and listing.visual_score >= 6.2 and (ref_floor <= 0 or listing.price <= ref_floor * 1.03))
+                    or (listing.is_monochrome and listing.visual_score >= 6.2)
                     or (
                         ref_floor > 0
                         and listing.price <= ref_floor * 0.88
@@ -499,7 +532,7 @@ class SniperEngine:
                     )
                     continue
 
-                post_reasons = _collect_gem_reasons(listing)
+                post_reasons = _collect_gem_reasons(listing, allow_monochrome_premium=is_mono_rule)
                 if not post_reasons:
                     logger.info(
                         f"Sniper vetoed {listing.collection_name} #{listing.number} after CV/AI verification (no valid edge left)"
@@ -518,7 +551,7 @@ class SniperEngine:
                         )
                         continue
 
-                self._last_rule_alert_ts[rule_id] = now_ts
+                triggered_rule_ids.add(rule_id)
                 if cloud_store.is_configured:
                     await cloud_store.mark_alert_seen(dedup_key)
 
@@ -595,6 +628,9 @@ class SniperEngine:
 
             if len(triggered_alerts) >= 3:
                 break
+
+        for rid in triggered_rule_ids:
+            self._last_rule_alert_ts[rid] = now_ts
 
         if triggered_alerts and not IS_VERCEL:
             await self._sync_with_remote_webapp(admin_uid, pushed_alerts=triggered_alerts)

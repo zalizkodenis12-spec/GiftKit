@@ -155,6 +155,7 @@ class SniperRuleCreate(BaseModel):
     max_price: float = Field(default=500.0, gt=0)
     min_discount_percent: float = Field(default=15.0, ge=-50, le=95)
     rare_combo_only: bool = False
+    monochrome_only: bool = False
     markets: list[str] = Field(default_factory=lambda: ["portals", "getgems", "mrkt", "tonnel"])
     mode: Literal["alert", "autobuy"] = "alert"
     enabled: bool = True
@@ -169,6 +170,7 @@ class SniperRuleUpdate(BaseModel):
     max_price: float | None = None
     min_discount_percent: float | None = None
     rare_combo_only: bool | None = None
+    monochrome_only: bool | None = None
     markets: list[str] | None = None
     mode: Literal["alert", "autobuy"] | None = None
     enabled: bool | None = None
