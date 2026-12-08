@@ -8,6 +8,7 @@ import {
   Search,
   SlidersHorizontal,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import { api } from '../api/client';
 import type {
@@ -86,17 +87,28 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           }
         }
         if (searchText.trim()) {
-          const q = searchText.trim().toLowerCase().replace(/^#/, '');
-          const matchesText =
-            item.collection_name.toLowerCase().includes(q) ||
-            item.short_name.toLowerCase().includes(q) ||
-            String(item.number).includes(q) ||
-            (item.harmony_label || '').toLowerCase().includes(q) ||
-            (item.symbol_badge || '').toLowerCase().includes(q) ||
-            (item.trend_label || '').toLowerCase().includes(q) ||
-            (item.number_pattern || '').toLowerCase().includes(q) ||
-            (item.attributes || []).some((a) => a.value.toLowerCase().includes(q));
-          if (!matchesText) return false;
+          const tokens = searchText
+            .trim()
+            .toLowerCase()
+            .split(/[\s#,]+/)
+            .filter(Boolean);
+          if (tokens.length > 0) {
+            const blob = [
+              item.collection_name,
+              item.short_name,
+              String(item.number),
+              item.harmony_label || '',
+              item.symbol_badge || '',
+              item.trend_label || '',
+              item.number_pattern || '',
+              ...(item.attributes || []).map((a) => a.value),
+            ]
+              .join(' ')
+              .toLowerCase();
+            if (!tokens.every((t) => blob.includes(t))) {
+              return false;
+            }
+          }
         }
         return true;
       }),
@@ -429,8 +441,18 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             placeholder="Пошук: колекція, модель, фон або #номер..."
-            className="w-full h-10 pl-8 pr-3 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] text-xs font-semibold text-[#0B1120] placeholder:text-[#64748B] focus:outline-none focus:border-[#0098EA] focus:bg-white transition-colors"
+            className="w-full h-10 pl-8 pr-8 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] text-xs font-semibold text-[#0B1120] placeholder:text-[#64748B] focus:outline-none focus:border-[#0098EA] focus:bg-white transition-colors"
           />
+          {searchText && (
+            <button
+              type="button"
+              onClick={() => setSearchText('')}
+              aria-label="Очистити пошук"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#334155] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         {/* Row 2: 50/50 Collection Select + BLACK Оновити Button */}
