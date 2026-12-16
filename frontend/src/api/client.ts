@@ -460,6 +460,7 @@ export const api = {
       | 'profit_desc'
       | 'visual_desc';
     limit?: number;
+    offset?: number;
     page?: number;
   }) => request<ScannerListingsResponse>(`/scanner/listings${toQuery(params || {})}`),
 

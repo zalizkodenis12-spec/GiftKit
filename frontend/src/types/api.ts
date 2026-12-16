@@ -391,7 +391,9 @@ export interface ScannerListingsResponse {
   items: AnalyzedListing[];
   arbitrage_top: ArbitrageOpportunity[];
   total: number;
+  total_available?: number;
   page?: number;
+  offset?: number;
   has_more?: boolean;
   next_min_price?: number | null;
 }
@@ -717,6 +719,8 @@ declare global {
       WebApp?: {
         ready: () => void;
         expand: () => void;
+        requestFullscreen?: () => void;
+        disableVerticalSwipes?: () => void;
         close?: () => void;
         initData?: string;
         openTelegramLink?: (url: string) => void;

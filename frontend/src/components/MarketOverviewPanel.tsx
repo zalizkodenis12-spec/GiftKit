@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3, Layers, TrendingUp } from 'lucide-react';
+import { BarChart3, Coins, Layers, ShoppingBag, TrendingUp } from 'lucide-react';
 import type { MarketOverviewResponse } from '../types/api';
 import { formatPercent, formatTon, haptic } from '../utils/format';
 
@@ -96,23 +96,25 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
 
   return (
     <div className="space-y-3">
-      {/* Interactive Global Market Filter Pills (Click a market -> TON Blue, others Grey across ALL Analytics!) */}
-      <div className="ton-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <BarChart3 className="w-4 h-4 text-[#0098EA]" />
+      {/* Interactive Global Market Filter Pills (2x3 Grid on mobile, single row on desktop) */}
+      <div className="ton-card rounded-2xl p-3 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5">
+        <div className="flex items-center gap-2">
+          <span className="w-7 h-7 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
+            <BarChart3 className="w-3.5 h-3.5 text-[#0098EA]" />
+          </span>
           <span className="font-display text-[13.5px] font-extrabold text-[#0B1120]">
             Статистика ринку подарунків Telegram
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center w-full sm:w-auto">
           <button
             type="button"
             onClick={() => {
               haptic('light');
               onResetMarkets();
             }}
-            className={`h-7 px-2.5 rounded-lg text-[11px] font-extrabold border transition-colors cursor-pointer ${
+            className={`h-8 sm:h-7 px-2.5 rounded-lg text-[11px] font-extrabold border inline-flex items-center justify-center transition-colors cursor-pointer ${
               !isFiltered
                 ? 'bg-[#0098EA] text-white border-[#0098EA]'
                 : 'bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0] hover:border-[#BAE3FC]'
@@ -130,7 +132,7 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
                   haptic('light');
                   onToggleMarket(m.key);
                 }}
-                className={`h-7 px-2.5 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`h-8 sm:h-7 px-2.5 rounded-lg text-[11px] font-bold border inline-flex items-center justify-center sm:justify-start gap-1.5 transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#0098EA] text-white border-[#0098EA]'
                     : isFiltered
@@ -139,7 +141,7 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
                 }`}
               >
                 <span
-                  className="w-2 h-2 rounded-full"
+                  className="w-2 h-2 rounded-full shrink-0"
                   style={{ backgroundColor: active ? '#FFFFFF' : getSegmentColor(m.key) }}
                 />
                 <span>{m.label}</span>
@@ -152,45 +154,68 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
       {/* 4 Market KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {/* 1. Market Cap */}
-        <div className="ton-card rounded-2xl p-3.5 flex flex-col justify-between gap-2">
-          <p className="text-[11px] font-bold text-[#64748B]">Капіталізація всіх колекцій</p>
-          <div className="tabular-nums">
-            <p className="font-display text-[22px] font-extrabold text-[#0B1120] leading-tight">
+        <div className="ton-card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3 relative overflow-hidden">
+          <div className="absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-[#0098EA] to-[#BAE3FC]" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-7 h-7 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
+                <Coins className="w-3.5 h-3.5 text-[#0098EA]" />
+              </span>
+              <p className="text-[11px] font-bold text-[#64748B] leading-tight">
+                Капіталізація всіх колекцій
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2 tabular-nums">
+            <p className="font-display text-[23px] font-extrabold text-[#0B1120] leading-none tracking-tight">
               {fmtCompact(data.market_cap_ton)}{' '}
-              <span className="text-xs font-bold text-[#0098EA]">TON</span>
+              <span className="text-xs font-extrabold text-[#0098EA]">TON</span>
             </p>
-            <div className="flex items-center gap-2 mt-1 text-[11px] font-bold">
-              <span className="text-[#0098EA]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[#E8F5FE] border border-[#BAE3FC] text-[10.5px] font-extrabold text-[#0077C8]">
                 {formatPercent(data.mcap_change_24h)} за добу
               </span>
-              <span className="text-[#0077C8]">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[#F4F7FB] border border-[#E2E8F0] text-[10.5px] font-bold text-[#334155]">
                 {formatPercent(data.mcap_change_7d)} за тиждень
               </span>
             </div>
-            <p className="text-[10.5px] text-[#64748B] mt-0.5">
+          </div>
+
+          <div className="border-t border-[#F1F5F9] pt-2 flex items-center justify-between text-[11px] tabular-nums">
+            <span className="font-semibold text-[#64748B]">Еквівалент USD</span>
+            <span className="font-extrabold text-[#334155]">
               ≈ ${fmtCompact(data.market_cap_usd)}
-            </p>
+            </span>
           </div>
         </div>
 
         {/* 2. On Sale + Market Bar */}
-        <div className="ton-card rounded-2xl p-3.5 flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-bold text-[#64748B]">На продажі</p>
-            <span className="px-2 py-0.5 rounded-lg bg-[#E8F5FE] text-[#0077C8] text-[10.5px] font-extrabold tabular-nums">
+        <div className="ton-card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3 relative overflow-hidden">
+          <div className="absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-[#0098EA] to-[#BAE3FC]" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-7 h-7 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
+                <ShoppingBag className="w-3.5 h-3.5 text-[#0098EA]" />
+              </span>
+              <p className="text-[11px] font-bold text-[#64748B] truncate">На продажі</p>
+            </div>
+            <span className="px-2 py-0.5 rounded-lg bg-[#E8F5FE] border border-[#BAE3FC] text-[#0077C8] text-[10.5px] font-extrabold tabular-nums shrink-0">
               {data.listed_percent}%
             </span>
           </div>
+
           <div className="tabular-nums">
-            <p className="font-display text-[22px] font-extrabold text-[#0B1120] leading-tight">
+            <p className="font-display text-[23px] font-extrabold text-[#0B1120] leading-none tracking-tight">
               {data.total_listed.toLocaleString('uk-UA')}
             </p>
-            <p className="text-[10.5px] text-[#64748B]">
+            <p className="text-[11px] font-semibold text-[#64748B] mt-1">
               із {fmtCompact(data.upgraded)} покращених
             </p>
           </div>
+
           {/* Interactive Stacked Market Bar */}
-          <div className="space-y-1.5">
+          <div className="border-t border-[#F1F5F9] pt-2 space-y-1.5">
             <div className="w-full h-2 rounded-full overflow-hidden flex gap-0.5 bg-[#F1F5F9]">
               {MARKETS.map((m) => {
                 const cnt = data.listed_by_market[m.key] || 0;
@@ -233,10 +258,16 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
         </div>
 
         {/* 3. Sales Volume (24h / 7d / 30d) */}
-        <div className="ton-card rounded-2xl p-3.5 flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between gap-1">
-            <p className="text-[11px] font-bold text-[#64748B]">Об&apos;єм продажів</p>
-            <div className="inline-flex bg-[#F4F7FB] rounded-lg p-0.5 border border-[#E2E8F0]">
+        <div className="ton-card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3 relative overflow-hidden">
+          <div className="absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-[#0098EA] to-[#BAE3FC]" />
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-7 h-7 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
+                <TrendingUp className="w-3.5 h-3.5 text-[#0098EA]" />
+              </span>
+              <p className="text-[11px] font-bold text-[#64748B] truncate">Об&apos;єм продажів</p>
+            </div>
+            <div className="inline-flex bg-[#F4F7FB] rounded-lg p-0.5 border border-[#E2E8F0] shrink-0">
               {(
                 [
                   ['24h', 'Доба'],
@@ -248,8 +279,8 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
                   key={k}
                   type="button"
                   onClick={() => setVolPeriod(k)}
-                  className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold cursor-pointer ${
-                    volPeriod === k ? 'bg-[#0098EA] text-white' : 'text-[#64748B]'
+                  className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold cursor-pointer transition-colors ${
+                    volPeriod === k ? 'bg-[#0098EA] text-white' : 'text-[#64748B] hover:text-[#0B1120]'
                   }`}
                 >
                   {lbl}
@@ -257,53 +288,70 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
               ))}
             </div>
           </div>
+
           <div className="tabular-nums">
-            <p className="font-display text-[22px] font-extrabold text-[#0B1120] leading-tight">
+            <p className="font-display text-[23px] font-extrabold text-[#0B1120] leading-none tracking-tight">
               {fmtCompact(displayedVolume)}{' '}
-              <span className="text-xs font-bold text-[#0098EA]">TON</span>
+              <span className="text-xs font-extrabold text-[#0098EA]">TON</span>
             </p>
-            <p className="text-[10.5px] text-[#64748B]">
+            <p className="text-[11px] font-semibold text-[#64748B] mt-1">
               {displayedSales.toLocaleString('uk-UA')} продажів
             </p>
           </div>
-          <div className="w-full h-2 rounded-full overflow-hidden flex gap-0.5 bg-[#F1F5F9]">
-            {MARKETS.map((m) => {
-              const pct = data.market_shares[m.key] || 20;
-              return (
-                <button
-                  key={m.key}
-                  type="button"
-                  title={`${m.label}: ${pct}%`}
-                  onClick={() => onToggleMarket(m.key)}
-                  style={{ width: `${pct}%`, backgroundColor: getSegmentColor(m.key) }}
-                  className="h-full transition-colors cursor-pointer"
-                />
-              );
-            })}
+
+          <div className="border-t border-[#F1F5F9] pt-2 space-y-1.5">
+            <div className="w-full h-2 rounded-full overflow-hidden flex gap-0.5 bg-[#F1F5F9]">
+              {MARKETS.map((m) => {
+                const pct = data.market_shares[m.key] || 20;
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    title={`${m.label}: ${pct}%`}
+                    onClick={() => onToggleMarket(m.key)}
+                    style={{ width: `${pct}%`, backgroundColor: getSegmentColor(m.key) }}
+                    className="h-full transition-colors cursor-pointer"
+                  />
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-between text-[10px] font-semibold text-[#64748B]">
+              <span>Частка маркетів</span>
+              <span className="text-[#0077C8] font-bold">
+                {isFiltered ? `${selectedMarkets.length} обрано` : 'Усі 5 маркетів'}
+              </span>
+            </div>
           </div>
         </div>
 
         {/* 4. Gifts Minted / Burned */}
-        <div className="ton-card rounded-2xl p-3.5 flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between">
-            <p className="text-[11px] font-bold text-[#64748B]">Подарків випущено</p>
-            <Layers className="w-3.5 h-3.5 text-[#0098EA]" />
+        <div className="ton-card rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3 relative overflow-hidden">
+          <div className="absolute top-0 inset-x-0 h-[2.5px] bg-gradient-to-r from-[#0098EA] to-[#BAE3FC]" />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-7 h-7 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
+                <Layers className="w-3.5 h-3.5 text-[#0098EA]" />
+              </span>
+              <p className="text-[11px] font-bold text-[#64748B] truncate">Подарків випущено</p>
+            </div>
           </div>
-          <p className="font-display text-[22px] font-extrabold text-[#0B1120] tabular-nums leading-tight">
+
+          <p className="font-display text-[23px] font-extrabold text-[#0B1120] tabular-nums leading-none tracking-tight">
             {fmtCompact(data.total_minted)}
           </p>
-          <div className="space-y-1 text-[10.5px] tabular-nums">
-            <div className="flex justify-between">
-              <span className="text-[#64748B]">Існують зараз</span>
-              <span className="font-bold text-[#0B1120]">{fmtCompact(data.alive_now)}</span>
+
+          <div className="border-t border-[#F1F5F9] divide-y divide-[#F1F5F9] text-[10.5px] tabular-nums">
+            <div className="flex items-center justify-between py-1">
+              <span className="font-semibold text-[#64748B]">Існують зараз</span>
+              <span className="font-extrabold text-[#0B1120]">{fmtCompact(data.alive_now)}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[#64748B]">Спалено всього</span>
-              <span className="font-bold text-[#0077C8]">{fmtCompact(data.burned_total)}</span>
+            <div className="flex items-center justify-between py-1">
+              <span className="font-semibold text-[#64748B]">Спалено всього</span>
+              <span className="font-extrabold text-[#0077C8]">{fmtCompact(data.burned_total)}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-[#64748B]">Спалено за добу</span>
-              <span className="font-bold text-[#0B1120]">{data.burned_24h}</span>
+            <div className="flex items-center justify-between pt-1">
+              <span className="font-semibold text-[#64748B]">Спалено за добу</span>
+              <span className="font-extrabold text-[#0B1120]">{data.burned_24h}</span>
             </div>
           </div>
         </div>

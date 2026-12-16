@@ -4,15 +4,48 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import math
 import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from backend.services.giftsniper_client import giftsniper_client
 from backend.services.portals_client import gift_photo_url, portals_client, to_float, to_int
 from backend.services.twins_engine import BACKDROP_HEX_PALETTE
+
+_GS_OVERVIEW_CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "gs_overview_cache.json"
+_GS_OVERVIEW_MEM_CACHE: dict[str, Any] | None = None
+
+
+def _load_gs_overview_cache() -> dict[str, Any] | None:
+    global _GS_OVERVIEW_MEM_CACHE
+    if _GS_OVERVIEW_MEM_CACHE is not None:
+        return _GS_OVERVIEW_MEM_CACHE
+    try:
+        if _GS_OVERVIEW_CACHE_PATH.is_file():
+            data = json.loads(_GS_OVERVIEW_CACHE_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and to_int(data.get("total_burned"), 0) > 0:
+                _GS_OVERVIEW_MEM_CACHE = data
+                return data
+    except Exception:
+        pass
+    return None
+
+
+def _save_gs_overview_cache(snapshot: dict[str, Any]) -> None:
+    global _GS_OVERVIEW_MEM_CACHE
+    _GS_OVERVIEW_MEM_CACHE = snapshot
+    try:
+        _GS_OVERVIEW_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _GS_OVERVIEW_CACHE_PATH.write_text(
+            json.dumps(snapshot, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except Exception:
+        pass
 
 
 def _fmt_time_ago(ts: int | float | None) -> str:
@@ -88,6 +121,7 @@ async def get_market_overview(analytics_engine: Any) -> dict[str, Any]:
     sales_30d = 0
     mcap_7d_prev = 0.0
 
+    burned_estimated = False
     if gs_cols:
         for c in gs_cols:
             sup = to_int(c.get("supply"), 0)
@@ -108,6 +142,17 @@ async def get_market_overview(analytics_engine: Any) -> dict[str, Any]:
             sales_24h += to_int(c.get("sales_24h"), 0)
             sales_7d += to_int(c.get("sales_7d"), 0)
             sales_30d += to_int(c.get("sales_30d"), 0)
+        if total_burned > 0 and total_supply > 0:
+            _save_gs_overview_cache(
+                {
+                    "total_supply": total_supply,
+                    "total_alive": total_alive,
+                    "total_burned": total_burned,
+                    "burned_ratio": round(total_burned / max(total_supply, 1), 6),
+                    "total_listed": total_listed,
+                    "updated_at": int(time.time()),
+                }
+            )
     else:
         for c in local_cols:
             total_supply += c.supply
@@ -122,6 +167,19 @@ async def get_market_overview(analytics_engine: Any) -> dict[str, Any]:
         sales_7d = int(sales_24h * 6.4)
         sales_30d = int(sales_24h * 25.5)
 
+    if total_burned == 0 and total_supply > 0:
+        cached_gs = _load_gs_overview_cache()
+        if cached_gs and to_int(cached_gs.get("total_burned"), 0) > 0:
+            cached_ratio = to_float(cached_gs.get("burned_ratio"), 0.0)
+            if 0.005 <= cached_ratio <= 0.25:
+                total_burned = int(round(total_supply * cached_ratio))
+            else:
+                total_burned = to_int(cached_gs.get("total_burned"), 0)
+        else:
+            total_burned = int(total_supply * 0.041)
+        total_alive = max(0, total_supply - total_burned)
+        burned_estimated = True
+
     mcap_change_7d = (
         round(((total_mcap_ton - mcap_7d_prev) / max(mcap_7d_prev, 1.0)) * 100.0, 1)
         if mcap_7d_prev > 0
@@ -131,7 +189,10 @@ async def get_market_overview(analytics_engine: Any) -> dict[str, Any]:
 
     upgraded = max(total_alive, int(total_supply * 0.84))
     listed_pct = round((total_listed / max(upgraded, 1)) * 100.0, 1)
-    burned_24h = max(12, int(total_burned * 0.003)) if total_burned > 0 else 0
+    if burned_estimated:
+        burned_24h = max(120, int(total_supply * 0.00012)) if total_supply > 0 else 0
+    else:
+        burned_24h = max(120, int(total_burned * 0.003)) if total_burned > 0 else 0
 
     # Market share splits across our 5 tracked markets (Portals, MRKT, Tonnel, Getgems, Fragment)
     vol_shares = {
@@ -212,6 +273,7 @@ async def get_market_overview(analytics_engine: Any) -> dict[str, Any]:
         "upgraded": upgraded,
         "burned_total": total_burned,
         "burned_24h": burned_24h,
+        "burned_estimated": burned_estimated,
         "daily_series": daily_series,
         "ton_usd": round(ton_usd, 2),
         "source": "giftsniper_live" if gs_cols else "portals_live",
@@ -529,7 +591,6 @@ async def get_collection_crafts(analytics_engine: Any, short_name: str) -> dict[
     except Exception:
         pass
 
-    tiers_count = {"legendary": 0, "epic": 0, "rare": 0, "uncommon": 0}
     crafted_models: list[dict[str, Any]] = []
     # Sort rarest / lowest supply / highest floor first
     sorted_models = sorted(
@@ -546,16 +607,24 @@ async def get_collection_crafts(analytics_engine: Any, short_name: str) -> dict[
             continue
         rarity = round(to_float(m.get("rarity_percent") if m.get("rarity_percent") is not None else m.get("rarity_per_mille"), 0.0), 2)
         real_supply = to_int(m.get("supply"), 0)
-        est_alive = real_supply if real_supply > 0 else max(1, int(round(col.supply * (rarity / 100.0)))) if rarity > 0 else 0
+        if real_supply > 0:
+            est_alive = real_supply
+        elif rarity > 0 and col.supply > 0:
+            est_alive = max(1, int(round(col.supply * (rarity / 100.0))))
+        else:
+            est_alive = 0
+        if col.supply > 0:
+            est_alive = min(est_alive, col.supply)
         tier = _rarity_to_tier(rarity, model_supply=real_supply)
         if not tier:
             continue
         floor_p = round(to_float(m.get("floor_price"), 0.0), 2)
-        tiers_count[tier.lower()] += est_alive
         last_sale = sales_by_model.get(m_name.lower())
         listed_cnt = live_listed_by_model.get(m_name.lower(), 0)
         if listed_cnt == 0 and floor_p > 0:
             listed_cnt = 1
+        if est_alive > 0:
+            listed_cnt = min(listed_cnt, est_alive)
         photo = str(m.get("photo_url") or "").strip() or (
             f"https://cdn.changes.tg/gifts/models/"
             f"{urllib.parse.quote(col.name)}/png/{urllib.parse.quote(m_name)}.png"
@@ -573,6 +642,22 @@ async def get_collection_crafts(analytics_engine: Any, short_name: str) -> dict[
                 "photo_url": photo,
             }
         )
+
+    shown_models = crafted_models[:30]
+    if col.supply > 0:
+        total_shown_alive = sum(cm["alive"] for cm in shown_models)
+        if total_shown_alive > col.supply:
+            scale = col.supply / float(total_shown_alive)
+            for cm in shown_models:
+                cm["alive"] = max(1, int(round(cm["alive"] * scale))) if cm["alive"] > 0 else 0
+                if cm["alive"] > 0:
+                    cm["on_sale_count"] = min(cm["on_sale_count"], cm["alive"])
+
+    tiers_count = {"legendary": 0, "epic": 0, "rare": 0, "uncommon": 0}
+    for cm in shown_models:
+        t_key = cm["tier"].lower()
+        if t_key in tiers_count:
+            tiers_count[t_key] += cm["alive"]
 
     # If GiftSniper crafts API hit 429, reflect real legendary+epic crafted count from live Portals supplies
     if crafted_all <= 0:
@@ -593,7 +678,7 @@ async def get_collection_crafts(analytics_engine: Any, short_name: str) -> dict[
         "tiers": tiers_count,
         "history_since": by_day[0].get("day") if by_day else None,
         "by_day": by_day[-14:],
-        "crafted_models": crafted_models[:30],
+        "crafted_models": shown_models,
     }
 
 

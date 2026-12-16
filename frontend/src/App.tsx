@@ -101,6 +101,18 @@ export const App: React.FC = () => {
       if (wa) {
         wa.ready();
         wa.expand();
+        try {
+          if (typeof wa.requestFullscreen === 'function') {
+            wa.requestFullscreen();
+          }
+        } catch {
+          // safe fallback if fullscreen is unavailable
+        }
+        try {
+          wa.disableVerticalSwipes?.();
+        } catch {
+          // safe fallback if disableVerticalSwipes is unavailable
+        }
         wa.setHeaderColor?.('#FFFFFF');
         wa.setBackgroundColor?.('#F4F7FB');
       }

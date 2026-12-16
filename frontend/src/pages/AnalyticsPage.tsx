@@ -418,12 +418,12 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
           )}
         </section>
 
-        {/* Sub-navigation inside Analytics (6 clean tabs) */}
-        <section className="lg:col-span-5 ton-card rounded-2xl p-2 flex flex-col justify-center">
-          <p className="hidden lg:block text-[10.5px] font-bold text-[#64748B] px-2 mb-1.5">
+        {/* Sub-navigation inside Analytics (2x2 clean grid) */}
+        <section className="lg:col-span-5 ton-card rounded-2xl p-3 flex flex-col justify-between">
+          <p className="text-[11px] font-bold text-[#64748B] px-0.5 mb-2">
             Розділи аналітики ринку
           </p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <div className="grid grid-cols-2 gap-2 flex-1">
             {(
               [
                 ['market', 'Ринок', Flame],
@@ -441,13 +441,13 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                     haptic('light');
                     setSubTab(k);
                   }}
-                  className={`py-2 px-2 rounded-xl text-[11px] font-extrabold transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                  className={`py-3 px-3 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer h-full ${
                     active
                       ? 'ton-btn-primary text-white'
                       : 'bg-[#F8FAFC] text-[#0B1120] border border-[#E2E8F0] hover:border-[#BAE3FC] hover:bg-[#E8F5FE]/60'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <Icon className="w-4 h-4 shrink-0" />
                   <span className="truncate">{label}</span>
                 </button>
               );

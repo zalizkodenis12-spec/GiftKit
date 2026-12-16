@@ -702,11 +702,13 @@ async def get_scanner_listings(
     nice_number_only: bool = Query(default=False),
     sort: str = Query(default="discount_desc"),
     limit: int = Query(default=50, ge=1, le=100),
+    offset: int | None = Query(default=None, ge=0),
     page: int = Query(default=0, ge=0, le=500),
 ) -> dict[str, Any]:
-    if page == 0:
-        (items, has_more, next_min_price), arb_top = await asyncio.gather(
-            analytics_engine.get_analyzed_listings_page(
+    eff_offset = offset if offset is not None else (page * limit)
+    if eff_offset == 0:
+        (items, total_available), arb_top = await asyncio.gather(
+            analytics_engine.get_analyzed_listings_paginated(
                 collection=collection,
                 market=market,
                 search=search,
@@ -724,12 +726,12 @@ async def get_scanner_listings(
                 nice_number_only=nice_number_only,
                 sort=sort,
                 limit=limit,
-                page=page,
+                offset=eff_offset,
             ),
             analytics_engine.get_arbitrage_opportunities(limit=5),
         )
     else:
-        items, has_more, next_min_price = await analytics_engine.get_analyzed_listings_page(
+        items, total_available = await analytics_engine.get_analyzed_listings_paginated(
             collection=collection,
             market=market,
             search=search,
@@ -747,13 +749,21 @@ async def get_scanner_listings(
             nice_number_only=nice_number_only,
             sort=sort,
             limit=limit,
-            page=page,
+            offset=eff_offset,
         )
         arb_top = []
+    has_more = (eff_offset + len(items)) < total_available and len(items) > 0
+    next_min_price = (
+        round(max((i.price for i in items), default=0.0), 2)
+        if (sort == "price_asc" and items)
+        else None
+    )
     return {
         "items": [i.model_dump() for i in items],
         "arbitrage_top": [a.model_dump() for a in arb_top],
         "total": len(items),
+        "total_available": total_available,
+        "offset": eff_offset,
         "page": page,
         "has_more": has_more,
         "next_min_price": next_min_price,

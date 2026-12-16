@@ -188,7 +188,7 @@ class AnalyticsEngine:
     def __init__(self) -> None:
         self._thin_floor_cache: dict[str, tuple[dict[str, Any], float]] = {}
         self._collections_cache: tuple[list[CollectionSummary], float] | None = None
-        self._listings_cache: tuple[list[AnalyzedListing], float] | None = None
+        self._listings_cache: tuple[list[AnalyzedListing], int, float] | None = None
         self._collections_lock = asyncio.Lock()
         self._listings_lock = asyncio.Lock()
 
@@ -755,6 +755,33 @@ class AnalyticsEngine:
             pass
         _ = tail_targets
 
+    @staticmethod
+    def _canonicalize_trait_param(raw_val: str | None, valid_names: list[str]) -> str | None:
+        """Map comma-separated trait names to exact Portals canonical casing when known."""
+        if not raw_val or not raw_val.strip():
+            return None
+        parts = [p.strip() for p in raw_val.split(",") if p.strip()]
+        if not parts:
+            return None
+        if not valid_names:
+            return ",".join(parts)
+        lower_map = {n.lower(): n for n in valid_names}
+        resolved: list[str] = []
+        seen: set[str] = set()
+        for p in parts:
+            p_low = p.lower()
+            canon = lower_map.get(p_low)
+            if not canon:
+                partial = [n for n in valid_names if p_low in n.lower()]
+                if len(partial) == 1:
+                    canon = partial[0]
+                else:
+                    canon = p
+            if canon.lower() not in seen:
+                seen.add(canon.lower())
+                resolved.append(canon)
+        return ",".join(resolved) if resolved else None
+
     async def _resolve_scanner_search(
         self,
         raw_search: str | None,
@@ -762,58 +789,105 @@ class AnalyticsEngine:
         col_display_name: str | None,
         clean_collection: str,
         collections: list[CollectionSummary],
-    ) -> tuple[str | None, str, str | None, str | None, str | None, str | None, str | None]:
-        """Resolve free-text search (#number, model, backdrop, collection, or combo) into exact market queries.
+    ) -> tuple[
+        str | None,
+        str,
+        str | None,
+        str | None,
+        str | None,
+        str | None,
+        str | None,
+        int | None,
+        str | None,
+    ]:
+        """Resolve free-text search (#number, model, backdrop, symbol, collection, or combo) into exact market queries.
 
         Returns:
-            (eff_col_id, eff_col_short, eff_col_name, portals_text_search, filter_models, filter_backdrops, external_search)
+            (
+                eff_col_id,
+                eff_col_short,
+                eff_col_name,
+                portals_text_search,
+                filter_models,
+                filter_backdrops,
+                filter_symbols,
+                target_number,
+                external_search,
+            )
         """
         q = (raw_search or "").strip()
         if not q:
-            return col_id_param, clean_collection, col_display_name, None, None, None, None
+            return col_id_param, clean_collection, col_display_name, None, None, None, None, None, None
 
         q_no_hash = q.lstrip("#").strip()
         q_low = q_no_hash.lower()
         eff_col_id = col_id_param
         eff_col_short = clean_collection
         eff_col_name = col_display_name
-        portals_text: str | None = None
         filter_models: str | None = None
         filter_backdrops: str | None = None
+        filter_symbols: str | None = None
+        target_number: int | None = None
         external_search: str | None = q_no_hash
 
-        # 1. Pure serial number (e.g. "777", "#1234")
+        # 1. Pure serial number (e.g. "60", "#60", "#1234")
         if q_no_hash.isdigit():
-            return eff_col_id, eff_col_short, eff_col_name, q_no_hash, None, None, q_no_hash
+            num_val = int(q_no_hash)
+            return eff_col_id, eff_col_short, eff_col_name, str(num_val), None, None, None, num_val, str(num_val)
 
-        # 2. If "Всі колекції", check if query starts with or contains a collection name (e.g. "Plush Pepe 777" or "Homemade Cake Sweet Bite")
+        # 2. If "Всі колекції", check if query starts with or contains a collection name
+        #    (e.g. "Heart Locket #60", "Plush Pepe 777", "Heart Locket", "Homemade Cake Sweet Bite")
         remainder = q_no_hash
         if not eff_col_id:
             sorted_cols = sorted(collections, key=lambda c: len(c.name), reverse=True)
             q_compact = re.sub(r"[^a-z0-9]", "", q_low)
+            matched_col: CollectionSummary | None = None
             for c in sorted_cols:
                 cname_low = c.name.lower()
                 if cname_low in q_low or (len(c.short_name) >= 4 and c.short_name in q_compact):
-                    eff_col_id = c.id
-                    eff_col_short = c.short_name
-                    eff_col_name = c.name
+                    matched_col = c
                     remainder = re.sub(re.escape(c.name), "", q_no_hash, flags=re.IGNORECASE).strip(" #,-")
-                    if not remainder:
-                        remainder = ""
+                    if remainder == q_no_hash and c.short_name in q_compact:
+                        remainder = re.sub(re.escape(c.short_name), "", q_no_hash, flags=re.IGNORECASE).strip(" #,-")
                     break
+            if matched_col is None and len(q_low) >= 5:
+                prefix_matches = [c for c in sorted_cols if c.name.lower().startswith(q_low)]
+                if len(prefix_matches) == 1:
+                    matched_col = prefix_matches[0]
+                    remainder = ""
+            if matched_col is not None:
+                eff_col_id = matched_col.id
+                eff_col_short = matched_col.short_name
+                eff_col_name = matched_col.name
 
         rem_no_hash = remainder.lstrip("#").strip()
-        rem_low = rem_no_hash.lower()
 
-        # 3. Collection matched + serial number remainder (e.g. "Plush Pepe #777")
+        # 3. Collection matched + serial number remainder (e.g. "Heart Locket #60", "Plush Pepe 777")
         if eff_col_id and rem_no_hash.isdigit():
-            return eff_col_id, eff_col_short, eff_col_name, rem_no_hash, None, None, rem_no_hash
+            num_val = int(rem_no_hash)
+            return eff_col_id, eff_col_short, eff_col_name, str(num_val), None, None, None, num_val, str(num_val)
 
-        # 4. Collection matched + empty remainder -> just browse that collection
+        # 4. Collection matched + empty remainder -> browse entire matched collection
         if eff_col_id and not rem_no_hash:
-            return eff_col_id, eff_col_short, eff_col_name, None, None, None, None
+            return eff_col_id, eff_col_short, eff_col_name, None, None, None, None, None, None
 
-        # 5. If we have a specific collection (selected or parsed), resolve against its real models & backdrops
+        # 4b. Explicit "#123" token inside a compound query (e.g. "Heart Locket #60" or "#60")
+        hash_num_match = re.search(r"#(\d+)", q)
+        if hash_num_match:
+            target_number = int(hash_num_match.group(1))
+            return (
+                eff_col_id,
+                eff_col_short,
+                eff_col_name,
+                str(target_number),
+                None,
+                None,
+                None,
+                target_number,
+                str(target_number),
+            )
+
+        # 5. If we have a specific collection (selected or parsed), resolve against its real models, backdrops & symbols
         target_term = rem_no_hash or q_no_hash
         target_low = target_term.lower()
         if eff_col_short:
@@ -829,20 +903,30 @@ class AnalyticsEngine:
                 for b in (col_filters.get("backdrops") or [])
                 if str(b.get("name") or "").strip()
             ]
+            sym_names = [
+                str(s.get("name") or "").strip()
+                for s in (col_filters.get("symbols") or [])
+                if str(s.get("name") or "").strip()
+            ]
 
             exact_m = [n for n in model_names if n.lower() == target_low]
             part_m = exact_m or [n for n in model_names if target_low in n.lower()]
             exact_b = [n for n in bg_names if n.lower() == target_low]
             part_b = exact_b or [n for n in bg_names if target_low in n.lower()]
+            exact_s = [n for n in sym_names if n.lower() == target_low]
+            part_s = exact_s or [n for n in sym_names if target_low in n.lower()]
 
             if part_m:
                 filter_models = ",".join(part_m[:5])
                 external_search = part_m[0]
-            if part_b and not part_m:
+            elif part_b:
                 filter_backdrops = ",".join(part_b[:5])
                 external_search = part_b[0]
+            elif part_s:
+                filter_symbols = ",".join(part_s[:5])
+                external_search = part_s[0]
 
-            if filter_models or filter_backdrops:
+            if filter_models or filter_backdrops or filter_symbols:
                 return (
                     eff_col_id,
                     eff_col_short,
@@ -850,23 +934,30 @@ class AnalyticsEngine:
                     None,
                     filter_models,
                     filter_backdrops,
+                    filter_symbols,
+                    None,
                     external_search,
                 )
 
         # 6. Global ("Всі колекції") backdrop lookup across all 80+ official Telegram Gift backdrops
         from backend.services.twins_engine import BACKDROP_HEX_PALETTE
 
-        bg_keys = list(BACKDROP_HEX_PALETTE.keys())
-        exact_bg = [k.title() for k in bg_keys if k == target_low]
-        part_bg = exact_bg or [k.title() for k in bg_keys if target_low in k]
+        official_bg_catalog = await portals_client.get_official_backdrops_catalog()
+        canonical_bg_names = (
+            [str(v.get("name") or k.title()) for k, v in official_bg_catalog.items()]
+            if official_bg_catalog
+            else [k.title() for k in BACKDROP_HEX_PALETTE.keys()]
+        )
+        exact_bg = [n for n in canonical_bg_names if n.lower() == target_low]
+        part_bg = exact_bg or [n for n in canonical_bg_names if target_low in n.lower()]
         if part_bg and len(target_low) >= 3:
             filter_backdrops = ",".join(part_bg[:4])
-            return eff_col_id, eff_col_short, eff_col_name, None, None, filter_backdrops, part_bg[0]
+            return eff_col_id, eff_col_short, eff_col_name, None, None, filter_backdrops, None, None, part_bg[0]
 
-        # 7. Fallback: text search (plus model title fallback if Portals text search is empty)
-        return eff_col_id, eff_col_short, eff_col_name, target_term, None, None, target_term
+        # 7. Fallback: direct text search
+        return eff_col_id, eff_col_short, eff_col_name, target_term, None, None, None, None, target_term
 
-    async def get_analyzed_listings_page(
+    async def get_analyzed_listings_paginated(
         self,
         *,
         collection: str | None = None,
@@ -886,19 +977,23 @@ class AnalyticsEngine:
         nice_number_only: bool = False,
         sort: str = "discount_desc",
         limit: int = 50,
+        offset: int = 0,
         page: int = 0,
         force_refresh: bool = False,
-    ) -> tuple[list[AnalyzedListing], bool, float | None]:
-        """Fetch paginated live listings from Portals with infinite-scroll cursor past 100 items."""
+    ) -> tuple[list[AnalyzedListing], int]:
+        """Fetch real full-catalog paginated listings with exact Portals offset & total_available."""
         collections = await self.get_collections_summary(limit=250, force_refresh=force_refresh)
         col_by_id = {c.id: c for c in collections}
         col_by_short = {c.short_name: c for c in collections}
 
         clean_collection = (collection or "").strip().lower()
         clean_search = (search or "").strip()
-        portals_search = clean_search.lstrip("#").strip() if clean_search else None
-        page_num = max(0, int(page or 0))
-        batch_limit = max(20, min(int(limit or 50), 50))
+        batch_limit = max(1, min(int(limit or 50), 100))
+        eff_offset = max(0, int(offset or 0))
+        if eff_offset == 0 and page and int(page) > 0:
+            eff_offset = int(page) * batch_limit
+        ext_page = eff_offset // max(batch_limit, 1)
+
         wanted_markets = {
             m.strip().lower()
             for m in (market or "").split(",")
@@ -911,53 +1006,59 @@ class AnalyticsEngine:
         want_getgems = (not wanted_markets) or ("getgems" in wanted_markets)
         want_fragment = (not wanted_markets) or ("fragment" in wanted_markets)
 
+        has_explicit_traits = bool((model or "").strip() or (backdrop or "").strip() or (symbol or "").strip())
+
         now = time.monotonic()
         use_global_cache = (
-            page_num == 0
+            eff_offset == 0
+            and batch_limit <= 50
             and not clean_collection
-            and not portals_search
-            and not (model or "").strip()
-            and not (backdrop or "").strip()
-            and not (symbol or "").strip()
+            and not clean_search
+            and not has_explicit_traits
             and not monochrome_only
             and not crafted_only
             and not min_price
             and not max_price
             and not only_external
             and sort != "price_asc"
+            and sort != "price_desc"
             and not force_refresh
-            and self._listings_cache
-            and now < self._listings_cache[1]
+            and self._listings_cache is not None
+            and now < self._listings_cache[2]
         )
 
-        has_more = False
-        next_min_price: float | None = None
+        total_available = 0
+        target_number: int | None = None
+        clean_collection_eff = clean_collection
+        effective_model_filter: str | None = (model or "").strip() or None
+        effective_backdrop_filter: str | None = (backdrop or "").strip() or None
+        effective_symbol_filter: str | None = (symbol or "").strip() or None
 
-        if use_global_cache:
-            analyzed = list(self._listings_cache[0])  # type: ignore[index]
-            has_more = True
+        if use_global_cache and self._listings_cache is not None:
+            analyzed = list(self._listings_cache[0])
+            total_available = self._listings_cache[1]
         else:
             async with self._listings_lock:
                 now = time.monotonic()
                 if (
-                    page_num == 0
+                    eff_offset == 0
+                    and batch_limit <= 50
                     and not clean_collection
-                    and not portals_search
-                    and not (model or "").strip()
-                    and not (backdrop or "").strip()
-                    and not (symbol or "").strip()
+                    and not clean_search
+                    and not has_explicit_traits
                     and not monochrome_only
                     and not crafted_only
                     and not min_price
                     and not max_price
                     and not only_external
                     and sort != "price_asc"
+                    and sort != "price_desc"
                     and not force_refresh
-                    and self._listings_cache
-                    and now < self._listings_cache[1]
+                    and self._listings_cache is not None
+                    and now < self._listings_cache[2]
                 ):
                     analyzed = list(self._listings_cache[0])
-                    has_more = True
+                    total_available = self._listings_cache[1]
                 else:
                     col_id_param: str | None = None
                     col_display_name: str | None = None
@@ -974,6 +1075,8 @@ class AnalyticsEngine:
                         portals_text_search,
                         filter_models,
                         filter_backdrops,
+                        filter_symbols,
+                        target_number,
                         external_search,
                     ) = await self._resolve_scanner_search(
                         clean_search,
@@ -983,357 +1086,216 @@ class AnalyticsEngine:
                         collections,
                     )
 
-                    if (model or "").strip():
-                        filter_models = (model or "").strip()
-                        external_search = filter_models.split(",")[0].strip()
-                    if (backdrop or "").strip():
-                        filter_backdrops = (backdrop or "").strip()
-                        if not external_search:
-                            external_search = filter_backdrops.split(",")[0].strip()
-                    filter_symbols = (symbol or "").strip() or None
-                    if filter_symbols and not external_search:
-                        external_search = filter_symbols.split(",")[0].strip()
+                    # Canonicalize explicit model/backdrop/symbol filters against Portals collection traits
+                    col_trait_book: dict[str, list[dict[str, Any]]] = {}
+                    if clean_collection_eff and has_explicit_traits:
+                        fmap_init = await portals_client.get_collection_filters([clean_collection_eff])
+                        col_trait_book = fmap_init.get(clean_collection_eff) or {}
 
+                    if (model or "").strip():
+                        valid_models = [str(m.get("name") or "") for m in (col_trait_book.get("models") or [])]
+                        filter_models = self._canonicalize_trait_param(model, valid_models)
+                        effective_model_filter = filter_models
+                        external_search = (filter_models or model or "").split(",")[0].strip()
+                    if (backdrop or "").strip():
+                        valid_bgs = [str(b.get("name") or "") for b in (col_trait_book.get("backdrops") or [])]
+                        if not valid_bgs:
+                            off_bg = await portals_client.get_official_backdrops_catalog()
+                            valid_bgs = [str(v.get("name") or k.title()) for k, v in off_bg.items()]
+                        filter_backdrops = self._canonicalize_trait_param(backdrop, valid_bgs)
+                        effective_backdrop_filter = filter_backdrops
+                        if not external_search:
+                            external_search = (filter_backdrops or backdrop or "").split(",")[0].strip()
+                    if (symbol or "").strip():
+                        valid_syms = [str(s.get("name") or "") for s in (col_trait_book.get("symbols") or [])]
+                        filter_symbols = self._canonicalize_trait_param(symbol, valid_syms)
+                        effective_symbol_filter = filter_symbols
+                        if not external_search:
+                            external_search = (filter_symbols or symbol or "").split(",")[0].strip()
+
+                    has_any_trait_filter = bool(filter_models or filter_backdrops or filter_symbols)
                     merged_raw: list[dict[str, Any]] = []
-                    used_price_ladder = False
-                    has_portals_query = bool(
-                        col_id_param or portals_text_search or filter_models or filter_backdrops or filter_symbols
-                    )
+                    portals_total = 0
+                    external_added_count = 0
+
+                    # Map UI sort to stable Portals server-side sort for clean offset pagination
+                    if sort == "price_asc":
+                        portals_sort = "price_asc"
+                    elif sort == "price_desc":
+                        portals_sort = "price_desc"
+                    else:
+                        portals_sort = "listed_at_desc"
+
+                    # For exact #number searches, fetch a wider window so #60 is never missed behind #160/#600
+                    portals_fetch_limit = max(batch_limit, 50) if target_number is not None else batch_limit
 
                     if only_external:
-                        # Dedicated live MRKT, Tonnel, Getgems and/or Fragment feed with full pagination
+                        ext_has_more = False
                         if want_mrkt:
                             m_items, m_more = await mrkt_client.search_nfts(
                                 collection_name=col_display_name,
                                 sort=sort,
                                 count=batch_limit,
-                                page=page_num,
+                                page=ext_page,
                                 search=external_search,
                                 force_refresh=force_refresh,
                             )
                             merged_raw.extend(m_items)
-                            if m_more:
-                                has_more = True
+                            ext_has_more = ext_has_more or m_more
                         if want_tonnel:
                             t_items, t_more = await tonnel_client.search_nfts(
                                 collection_name=col_display_name,
                                 sort=sort,
                                 limit=min(batch_limit, 30),
-                                page=page_num,
+                                page=ext_page,
                                 search=external_search,
                                 force_refresh=force_refresh,
                             )
                             merged_raw.extend(t_items)
-                            if t_more:
-                                has_more = True
+                            ext_has_more = ext_has_more or t_more
                         if want_getgems:
                             g_items, g_more = await getgems_client.search_nfts(
                                 collection_short=clean_collection_eff or None,
                                 sort=sort,
                                 limit=batch_limit,
-                                page=page_num,
+                                page=ext_page,
                                 search=external_search,
                                 force_refresh=force_refresh,
                             )
                             merged_raw.extend(g_items)
-                            if g_more:
-                                has_more = True
+                            ext_has_more = ext_has_more or g_more
                         if want_fragment:
                             f_items, f_more = await fragment_client.search_nfts(
                                 collection_short=clean_collection_eff or None,
                                 sort=sort,
                                 limit=batch_limit,
-                                page=page_num,
+                                page=ext_page,
                                 search=external_search,
                                 force_refresh=force_refresh,
                             )
                             merged_raw.extend(f_items)
-                            if f_more:
-                                has_more = True
-                    elif has_portals_query:
-                        if sort == "price_asc":
-                            used_price_ladder = True
-                            if page_num == 0:
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=0,
-                                    sort="price_asc",
-                                    collection_ids=col_id_param,
-                                    search=portals_text_search,
-                                    filter_by_models=filter_models,
-                                    filter_by_backdrops=filter_backdrops,
-                                    filter_by_symbols=filter_symbols,
-                                    min_price=min_price,
-                                    max_price=max_price,
-                                    force_refresh=force_refresh,
-                                )
-                            elif page_num == 1:
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=50,
-                                    sort="price_asc",
-                                    collection_ids=col_id_param,
-                                    search=portals_text_search,
-                                    filter_by_models=filter_models,
-                                    filter_by_backdrops=filter_backdrops,
-                                    filter_by_symbols=filter_symbols,
-                                    min_price=min_price,
-                                    max_price=max_price,
-                                    force_refresh=force_refresh,
-                                )
-                            else:
-                                cursor_price = round((min_price or 0.0) + 0.01, 2) if (min_price and min_price > 0) else None
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=0,
-                                    sort="price_asc",
-                                    collection_ids=col_id_param,
-                                    search=portals_text_search,
-                                    filter_by_models=filter_models,
-                                    filter_by_backdrops=filter_backdrops,
-                                    filter_by_symbols=filter_symbols,
-                                    min_price=cursor_price,
-                                    max_price=max_price,
-                                    force_refresh=force_refresh,
-                                )
-                        else:
-                            base_sort = "price_desc" if sort == "price_desc" else "listed_at_desc"
-                            if page_num == 0:
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=0,
-                                    sort=base_sort,
-                                    collection_ids=col_id_param,
-                                    search=portals_text_search,
-                                    filter_by_models=filter_models,
-                                    filter_by_backdrops=filter_backdrops,
-                                    filter_by_symbols=filter_symbols,
-                                    max_price=max_price,
-                                    force_refresh=force_refresh,
-                                )
-                            elif page_num == 1:
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=50,
-                                    sort=base_sort,
-                                    collection_ids=col_id_param,
-                                    search=portals_text_search,
-                                    filter_by_models=filter_models,
-                                    filter_by_backdrops=filter_backdrops,
-                                    filter_by_symbols=filter_symbols,
-                                    max_price=max_price,
-                                    force_refresh=force_refresh,
-                                )
-                            elif page_num == 2:
-                                used_price_ladder = True
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=0,
-                                    sort="price_asc",
-                                    collection_ids=col_id_param,
-                                    search=portals_text_search,
-                                    filter_by_models=filter_models,
-                                    filter_by_backdrops=filter_backdrops,
-                                    filter_by_symbols=filter_symbols,
-                                    max_price=max_price,
-                                    force_refresh=force_refresh,
-                                )
-                            elif page_num == 3:
-                                used_price_ladder = True
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=50,
-                                    sort="price_asc",
-                                    collection_ids=col_id_param,
-                                    search=portals_text_search,
-                                    filter_by_models=filter_models,
-                                    filter_by_backdrops=filter_backdrops,
-                                    filter_by_symbols=filter_symbols,
-                                    max_price=max_price,
-                                    force_refresh=force_refresh,
-                                )
-                            else:
-                                used_price_ladder = True
-                                cursor_price = round((min_price or 0.0) + 0.01, 2) if (min_price and min_price > 0) else None
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=0,
-                                    sort="price_asc",
-                                    collection_ids=col_id_param,
-                                    search=portals_text_search,
-                                    filter_by_models=filter_models,
-                                    filter_by_backdrops=filter_backdrops,
-                                    filter_by_symbols=filter_symbols,
-                                    min_price=cursor_price,
-                                    max_price=max_price,
-                                    force_refresh=force_refresh,
-                                )
+                            ext_has_more = ext_has_more or f_more
+                        total_available = eff_offset + len(merged_raw) + (batch_limit if ext_has_more else 0)
+                    else:
+                        # Primary full-catalog paginated query on Portals
+                        merged_raw, portals_total = await portals_client.search_nfts_with_total(
+                            limit=portals_fetch_limit,
+                            offset=eff_offset,
+                            sort=portals_sort,
+                            collection_ids=col_id_param,
+                            search=portals_text_search,
+                            filter_by_models=filter_models,
+                            filter_by_backdrops=filter_backdrops,
+                            filter_by_symbols=filter_symbols,
+                            min_price=min_price,
+                            max_price=max_price,
+                            force_refresh=force_refresh,
+                        )
 
-                        # If text search returned empty on page 0, try Portals model & backdrop fallbacks
-                        if not merged_raw and portals_text_search and page_num == 0:
-                            merged_raw = await portals_client.search_nfts(
-                                limit=batch_limit,
+                        # If text search returned empty on offset 0, try Portals model & backdrop fallbacks
+                        if not merged_raw and portals_text_search and target_number is None and eff_offset == 0:
+                            merged_raw, portals_total = await portals_client.search_nfts_with_total(
+                                limit=portals_fetch_limit,
                                 offset=0,
-                                sort="price_asc" if sort == "price_asc" else "listed_at_desc",
+                                sort=portals_sort,
                                 collection_ids=col_id_param,
                                 filter_by_models=portals_text_search.title(),
+                                min_price=min_price,
                                 max_price=max_price,
                                 force_refresh=force_refresh,
                             )
                             if not merged_raw:
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
+                                merged_raw, portals_total = await portals_client.search_nfts_with_total(
+                                    limit=portals_fetch_limit,
                                     offset=0,
-                                    sort="price_asc" if sort == "price_asc" else "listed_at_desc",
+                                    sort=portals_sort,
                                     collection_ids=col_id_param,
                                     filter_by_backdrops=portals_text_search.title(),
+                                    min_price=min_price,
                                     max_price=max_price,
                                     force_refresh=force_refresh,
                                 )
 
-                        has_more = len(merged_raw) >= max(15, batch_limit - 5)
-                    else:
-                        # Global feed ("Всі колекції")
-                        if sort == "price_asc":
-                            used_price_ladder = True
-                            if page_num == 0:
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=0,
-                                    sort="price_asc",
-                                    min_price=min_price,
-                                    max_price=max_price,
-                                    force_refresh=force_refresh,
-                                )
-                            elif page_num == 1:
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=50,
-                                    sort="price_asc",
-                                    min_price=min_price,
-                                    max_price=max_price,
-                                    force_refresh=force_refresh,
-                                )
-                            else:
-                                cursor_price = round((min_price or 0.0) + 0.01, 2) if (min_price and min_price > 0) else None
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=0,
-                                    sort="price_asc",
-                                    min_price=cursor_price,
-                                    max_price=max_price,
-                                    force_refresh=force_refresh,
-                                )
-                            has_more = len(merged_raw) >= max(15, batch_limit - 5)
-                        elif page_num == 0:
-                            newest = await portals_client.search_nfts(
-                                limit=50,
-                                offset=0,
-                                sort="listed_at_desc",
-                                force_refresh=force_refresh,
-                            )
-                            cheapest = await portals_client.search_nfts(
-                                limit=25,
-                                offset=0,
-                                sort="price_asc",
-                                min_price=3.0,
-                                force_refresh=force_refresh,
-                            )
-                            seen_ids: set[str] = set()
-                            for item in newest + cheapest:
-                                iid = str(item.get("id") or "")
-                                if iid and iid not in seen_ids:
-                                    seen_ids.add(iid)
-                                    merged_raw.append(item)
-                            has_more = True
+                        portals_page_len = len(merged_raw)
+
+                        # Blend live external markets ONLY on offset == 0 when no Portals-only trait filter is active
+                        if eff_offset == 0 and not has_any_trait_filter and target_number is None:
+                            before_ext = len(merged_raw)
+                            if want_mrkt:
+                                try:
+                                    m_items, _ = await mrkt_client.search_nfts(
+                                        collection_name=col_display_name,
+                                        sort=sort,
+                                        count=15,
+                                        page=0,
+                                        search=external_search,
+                                        force_refresh=force_refresh,
+                                    )
+                                    merged_raw.extend(m_items)
+                                except Exception as exc:
+                                    logger.debug(f"MRKT blend skipped: {exc}")
+                            if want_tonnel:
+                                try:
+                                    t_items, _ = await tonnel_client.search_nfts(
+                                        collection_name=col_display_name,
+                                        sort=sort,
+                                        limit=12,
+                                        page=0,
+                                        search=external_search,
+                                        force_refresh=force_refresh,
+                                    )
+                                    merged_raw.extend(t_items)
+                                except Exception as exc:
+                                    logger.debug(f"Tonnel blend skipped: {exc}")
+                            if want_fragment:
+                                try:
+                                    f_items, _ = await fragment_client.search_nfts(
+                                        collection_short=clean_collection_eff or None,
+                                        sort=sort,
+                                        limit=10,
+                                        page=0,
+                                        search=external_search,
+                                        force_refresh=force_refresh,
+                                    )
+                                    merged_raw.extend(f_items)
+                                except Exception as exc:
+                                    logger.debug(f"Fragment blend skipped: {exc}")
+                            if want_getgems:
+                                try:
+                                    g_items, _ = await getgems_client.search_nfts(
+                                        collection_short=clean_collection_eff or None,
+                                        sort=sort,
+                                        limit=8,
+                                        page=0,
+                                        search=external_search,
+                                        force_refresh=force_refresh,
+                                    )
+                                    merged_raw.extend(g_items)
+                                except Exception as exc:
+                                    logger.debug(f"Getgems blend skipped: {exc}")
+                            external_added_count = max(0, len(merged_raw) - before_ext)
+
+                        if portals_total > 0:
+                            total_available = portals_total + external_added_count
                         else:
-                            # Page 1+: Walk across ALL 124+ collections by 24h volume (2 pages per collection)
-                            sorted_cols = sorted(collections, key=lambda c: c.day_volume, reverse=True)
-                            col_idx = page_num - 1
-                            total_cols = max(len(sorted_cols), 1)
-                            round_num = col_idx // total_cols
-                            if round_num < 2 and sorted_cols:
-                                target_col = sorted_cols[col_idx % total_cols]
-                                merged_raw = await portals_client.search_nfts(
-                                    limit=batch_limit,
-                                    offset=50 if round_num == 1 else 0,
-                                    sort="listed_at_desc",
-                                    collection_ids=target_col.id,
-                                    force_refresh=force_refresh,
-                                )
-                                has_more = (col_idx + 1) < (len(sorted_cols) * 2)
+                            # Fallback total_available when Portals returns total_count=0
+                            is_unfiltered_query = (
+                                not clean_search
+                                and not has_any_trait_filter
+                                and not min_price
+                                and not max_price
+                            )
+                            if is_unfiltered_query and clean_collection_eff and clean_collection_eff in col_by_short:
+                                total_available = col_by_short[clean_collection_eff].listed_count + external_added_count
+                            elif is_unfiltered_query and not clean_collection_eff:
+                                total_available = sum(c.listed_count for c in collections) + external_added_count
+                            elif portals_page_len >= portals_fetch_limit:
+                                # Full page returned -> more items exist beyond this offset
+                                total_available = eff_offset + portals_page_len + portals_fetch_limit
                             else:
-                                has_more = False
+                                total_available = eff_offset + len(merged_raw)
 
-                    if used_price_ladder and merged_raw:
-                        prices = [to_float(r.get("price"), 0.0) for r in merged_raw if to_float(r.get("price"), 0.0) > 0]
-                        if prices:
-                            next_min_price = round(max(prices), 2)
-
-                    # Blend live MRKT & Tonnel listings into multi-market ("Всі") feed
-                    if not only_external:
-                        if want_mrkt:
-                            try:
-                                m_items, m_more = await mrkt_client.search_nfts(
-                                    collection_name=col_display_name,
-                                    sort=sort,
-                                    count=20,
-                                    page=page_num,
-                                    search=external_search,
-                                    force_refresh=force_refresh,
-                                )
-                                merged_raw.extend(m_items)
-                                if m_more:
-                                    has_more = True
-                            except Exception as exc:
-                                logger.debug(f"MRKT blend skipped: {exc}")
-                        if want_tonnel:
-                            try:
-                                t_items, t_more = await tonnel_client.search_nfts(
-                                    collection_name=col_display_name,
-                                    sort=sort,
-                                    limit=15,
-                                    page=page_num,
-                                    search=external_search,
-                                    force_refresh=force_refresh,
-                                )
-                                merged_raw.extend(t_items)
-                                if t_more:
-                                    has_more = True
-                            except Exception as exc:
-                                logger.debug(f"Tonnel blend skipped: {exc}")
-                        if want_fragment and page_num <= 2:
-                            try:
-                                f_items, f_more = await fragment_client.search_nfts(
-                                    collection_short=clean_collection_eff or None,
-                                    sort=sort,
-                                    limit=12,
-                                    page=page_num,
-                                    search=external_search,
-                                    force_refresh=force_refresh,
-                                )
-                                merged_raw.extend(f_items)
-                                if f_more:
-                                    has_more = True
-                            except Exception as exc:
-                                logger.debug(f"Fragment blend skipped: {exc}")
-                        if want_getgems and page_num <= 2:
-                            try:
-                                g_items, g_more = await getgems_client.search_nfts(
-                                    collection_short=clean_collection_eff or None,
-                                    sort=sort,
-                                    limit=8,
-                                    page=page_num,
-                                    search=external_search,
-                                    force_refresh=force_refresh,
-                                )
-                                merged_raw.extend(g_items)
-                                if g_more:
-                                    has_more = True
-                            except Exception as exc:
-                                logger.debug(f"Getgems blend skipped: {exc}")
-
-                    # Deduplicate merged_raw
+                    # Deduplicate merged_raw while preserving order
                     seen_raw: set[str] = set()
                     dedup_raw: list[dict[str, Any]] = []
                     for item in merged_raw:
@@ -1343,14 +1305,19 @@ class AnalyticsEngine:
                             dedup_raw.append(item)
                     merged_raw = dedup_raw
 
-                    # Graceful fallback ONLY on page 0 if all live markets are unreachable
+                    # Graceful fallback ONLY on offset 0 if all live markets are unreachable
                     used_fallback = False
-                    if not merged_raw and page_num == 0 and not portals_search and not only_external:
+                    if (
+                        not merged_raw
+                        and eff_offset == 0
+                        and not clean_search
+                        and not has_any_trait_filter
+                        and not only_external
+                    ):
                         used_fallback = True
-                        has_more = False
                         target_cols = (
-                            [col_by_short[clean_collection]]
-                            if clean_collection and clean_collection in col_by_short
+                            [col_by_short[clean_collection_eff]]
+                            if clean_collection_eff and clean_collection_eff in col_by_short
                             else sorted(collections, key=lambda c: c.day_volume, reverse=True)[:12]
                         )
                         for idx, c in enumerate(target_cols):
@@ -1372,8 +1339,9 @@ class AnalyticsEngine:
                                     "listed_at": utc_now_iso(),
                                 }
                             )
+                        total_available = len(merged_raw)
 
-                    # Determine distinct collections in batch to fetch real trait floor tables!
+                    # Determine distinct collections in batch to fetch real trait floor tables
                     short_names_needed: set[str] = set()
                     for item in merged_raw:
                         cid = str(item.get("collection_id") or "")
@@ -1400,25 +1368,35 @@ class AnalyticsEngine:
                     # Run bounded concurrent pixel harmony & monochrome analysis (fast LRU cached)
                     await self._enrich_listings_with_visuals(
                         analyzed,
-                        max_pixel_targets=60 if monochrome_only else 28,
+                        max_pixel_targets=60 if monochrome_only else min(28, len(analyzed)),
                     )
 
                     if (
-                        page_num == 0
+                        eff_offset == 0
+                        and batch_limit <= 50
                         and not clean_collection
-                        and not portals_search
+                        and not clean_search
+                        and not has_explicit_traits
                         and not min_price
+                        and not max_price
                         and not only_external
                         and sort != "price_asc"
+                        and sort != "price_desc"
                         and analyzed
                     ):
-                        self._listings_cache = (analyzed, time.monotonic() + (25.0 if not used_fallback else 6.0))
+                        self._listings_cache = (
+                            analyzed,
+                            max(total_available, len(analyzed)),
+                            time.monotonic() + (25.0 if not used_fallback else 6.0),
+                        )
 
-        # Apply query filters
+        # Apply strict query filters so wrong items NEVER leak into results
         items = analyzed
-        if clean_collection:
-            items = [i for i in items if i.short_name == clean_collection]
-        if clean_search:
+        if clean_collection_eff:
+            items = [i for i in items if i.short_name == clean_collection_eff]
+        if target_number is not None:
+            items = [i for i in items if i.number == target_number]
+        elif clean_search:
             tokens = [t for t in re.split(r"[\s#,]+", clean_search.lower()) if t]
             if tokens:
                 def _matches_tokens(it: AnalyzedListing) -> bool:
@@ -1430,6 +1408,7 @@ class AnalyticsEngine:
                     return all(tok in blob for tok in tokens)
 
                 items = [i for i in items if _matches_tokens(i)]
+
         if market and market != "all":
             wanted = {m.strip().lower() for m in market.split(",") if m.strip() and m.strip().lower() != "all"}
             if wanted:
@@ -1442,23 +1421,23 @@ class AnalyticsEngine:
             items = [i for i in items if i.price >= min_price]
         if max_price is not None and max_price > 0:
             items = [i for i in items if i.price <= max_price]
-        if (model or "").strip():
-            wanted_models = {m.strip().lower() for m in model.split(",") if m.strip()}
+        if effective_model_filter:
+            wanted_models = {m.strip().lower() for m in effective_model_filter.split(",") if m.strip()}
             items = [
                 i for i in items
-                if any(a.type == "model" and a.value.lower() in wanted_models for a in i.attributes)
+                if any(a.type == "model" and a.value.strip().lower() in wanted_models for a in i.attributes)
             ]
-        if (backdrop or "").strip():
-            wanted_bgs = {b.strip().lower() for b in backdrop.split(",") if b.strip()}
+        if effective_backdrop_filter:
+            wanted_bgs = {b.strip().lower() for b in effective_backdrop_filter.split(",") if b.strip()}
             items = [
                 i for i in items
-                if any(a.type == "backdrop" and a.value.lower() in wanted_bgs for a in i.attributes)
+                if any(a.type == "backdrop" and a.value.strip().lower() in wanted_bgs for a in i.attributes)
             ]
-        if (symbol or "").strip():
-            wanted_syms = {s.strip().lower() for s in symbol.split(",") if s.strip()}
+        if effective_symbol_filter:
+            wanted_syms = {s.strip().lower() for s in effective_symbol_filter.split(",") if s.strip()}
             items = [
                 i for i in items
-                if any(a.type == "symbol" and a.value.lower() in wanted_syms for a in i.attributes)
+                if any(a.type == "symbol" and a.value.strip().lower() in wanted_syms for a in i.attributes)
             ]
         if not show_locked:
             items = [i for i in items if not i.locked_until]
@@ -1473,7 +1452,7 @@ class AnalyticsEngine:
         if nice_number_only:
             items = [i for i in items if i.number_bonus_percent > 0 or bool(i.number_badge) or bool(i.number_pattern)]
 
-        # Sorting within batch
+        # Sorting within page
         if sort == "price_asc":
             items.sort(key=lambda x: x.price)
         elif sort == "price_desc":
@@ -1487,7 +1466,66 @@ class AnalyticsEngine:
         else:
             items.sort(key=lambda x: (x.discount_percent, x.net_profit_percent), reverse=True)
 
-        return items[: max(limit, 50)], has_more, next_min_price
+        result_items = items[:batch_limit]
+        if target_number is not None:
+            total_available = len(items)
+        elif result_items:
+            total_available = max(total_available, eff_offset + len(result_items))
+        return result_items, total_available
+
+    async def get_analyzed_listings_page(
+        self,
+        *,
+        collection: str | None = None,
+        market: str | None = None,
+        search: str | None = None,
+        model: str | None = None,
+        backdrop: str | None = None,
+        symbol: str | None = None,
+        min_discount: float = -100.0,
+        min_price: float | None = None,
+        max_price: float | None = None,
+        rare_combo_only: bool = False,
+        monochrome_only: bool = False,
+        crafted_only: bool = False,
+        show_locked: bool = True,
+        visual_top_only: bool = False,
+        nice_number_only: bool = False,
+        sort: str = "discount_desc",
+        limit: int = 50,
+        page: int = 0,
+        offset: int = 0,
+        force_refresh: bool = False,
+    ) -> tuple[list[AnalyzedListing], bool, float | None]:
+        """Backwards-compatible paginated wrapper returning (items, has_more, next_min_price)."""
+        batch_limit = max(1, min(int(limit or 50), 100))
+        eff_offset = max(0, int(offset or 0))
+        if eff_offset == 0 and page > 0:
+            eff_offset = page * batch_limit
+        items, total_available = await self.get_analyzed_listings_paginated(
+            collection=collection,
+            market=market,
+            search=search,
+            model=model,
+            backdrop=backdrop,
+            symbol=symbol,
+            min_discount=min_discount,
+            min_price=min_price,
+            max_price=max_price,
+            rare_combo_only=rare_combo_only,
+            monochrome_only=monochrome_only,
+            crafted_only=crafted_only,
+            show_locked=show_locked,
+            visual_top_only=visual_top_only,
+            nice_number_only=nice_number_only,
+            sort=sort,
+            limit=batch_limit,
+            offset=eff_offset,
+            force_refresh=force_refresh,
+        )
+        has_more = (eff_offset + len(items)) < total_available and len(items) > 0
+        next_min_price = round(max((i.price for i in items), default=0.0), 2) if (sort == "price_asc" and items) else None
+        return items, has_more, next_min_price
 
     async def get_analyzed_listings(
         self,
@@ -1495,6 +1533,9 @@ class AnalyticsEngine:
         collection: str | None = None,
         market: str | None = None,
         search: str | None = None,
+        model: str | None = None,
+        backdrop: str | None = None,
+        symbol: str | None = None,
         min_discount: float = -100.0,
         min_price: float | None = None,
         max_price: float | None = None,
@@ -1503,14 +1544,18 @@ class AnalyticsEngine:
         nice_number_only: bool = False,
         sort: str = "discount_desc",
         limit: int = 40,
+        offset: int = 0,
         page: int = 0,
         force_refresh: bool = False,
     ) -> list[AnalyzedListing]:
         """Fetch live listings from Portals, enrich with trait floors, visual CV & 24h trends."""
-        items, _, _ = await self.get_analyzed_listings_page(
+        items, _ = await self.get_analyzed_listings_paginated(
             collection=collection,
             market=market,
             search=search,
+            model=model,
+            backdrop=backdrop,
+            symbol=symbol,
             min_discount=min_discount,
             min_price=min_price,
             max_price=max_price,
@@ -1519,6 +1564,7 @@ class AnalyticsEngine:
             nice_number_only=nice_number_only,
             sort=sort,
             limit=limit,
+            offset=offset,
             page=page,
             force_refresh=force_refresh,
         )

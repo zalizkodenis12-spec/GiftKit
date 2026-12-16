@@ -446,7 +446,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
   return (
     <div className="space-y-4 pb-4">
       {/* Segmented Sub-tabs */}
-      <div className="ton-card rounded-2xl p-1 grid grid-cols-3 gap-1 max-w-xl">
+      <div className="ton-card rounded-2xl p-1.5 w-full grid grid-cols-3 gap-1.5">
         {(
           [
             ['rules', 'Правила', rules.filter((r) => r.enabled).length, Crosshair],

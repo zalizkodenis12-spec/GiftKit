@@ -55,9 +55,8 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [page, setPage] = useState(0);
+  const [totalAvailable, setTotalAvailable] = useState(0);
   const [hasMore, setHasMore] = useState(true);
-  const [nextMinPrice, setNextMinPrice] = useState<number | null>(null);
 
   // Filters
   const [searchText, setSearchText] = useState('');
@@ -202,9 +201,8 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     loadingMoreRef.current = false;
     setLoading(true);
     setLoadingMore(false);
-    setPage(0);
+    setTotalAvailable(0);
     setHasMore(true);
-    setNextMinPrice(null);
 
     try {
       const [listRes, arbRes] = await Promise.all([
@@ -224,7 +222,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           min_discount: -100,
           sort,
           limit: 50,
-          page: 0,
+          offset: 0,
         }),
         api.getScannerArbitrage().catch(() => ({ opportunities: [] })),
       ]);
@@ -234,8 +232,19 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
       const initialItems = listRes.items || [];
       setItems(initialItems);
       itemsRef.current = initialItems;
-      setHasMore(listRes.has_more ?? initialItems.length >= 25);
-      setNextMinPrice(listRes.next_min_price ?? null);
+
+      const resolvedTotal =
+        typeof listRes.total_available === 'number'
+          ? listRes.total_available
+          : typeof listRes.total === 'number'
+            ? listRes.total
+            : initialItems.length;
+      setTotalAvailable(resolvedTotal);
+      setHasMore(
+        typeof listRes.has_more === 'boolean'
+          ? listRes.has_more
+          : resolvedTotal > initialItems.length || initialItems.length >= 50,
+      );
 
       const arbList =
         arbRes.opportunities && arbRes.opportunities.length > 0
@@ -278,51 +287,51 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     setLoadingMore(true);
 
     try {
-      let currentPage = page;
-      let cursorMinPrice = nextMinPrice;
-      let moreAvailable: boolean = hasMore;
-      let attempts = 0;
+      const currentOffset = itemsRef.current.length;
+      const res = await api.getScannerListings({
+        collection: collection || undefined,
+        market: marketParam,
+        search: debouncedSearch || undefined,
+        model: modelParam,
+        backdrop: backdropParam,
+        symbol: symbolParam,
+        min_price: minPriceParam,
+        max_price: maxPriceParam,
+        nice_number_only: proFilters.niceNumberOnly || undefined,
+        monochrome_only: proFilters.monochromeOnly || undefined,
+        crafted_only: proFilters.craftedOnly || undefined,
+        show_locked: proFilters.showLocked,
+        min_discount: -100,
+        sort,
+        limit: 50,
+        offset: currentOffset,
+      });
 
-      // Up to 2 automatic skips if a pagination boundary batch overlaps with already loaded items
-      while (attempts < 2 && moreAvailable) {
-        const nextPageNum = currentPage + 1;
-        const res = await api.getScannerListings({
-          collection: collection || undefined,
-          market: marketParam,
-          search: debouncedSearch || undefined,
-          min_discount: -100,
-          min_price: cursorMinPrice ?? undefined,
-          sort,
-          limit: 50,
-          page: nextPageNum,
-        });
+      if (seq !== requestSeqRef.current) return;
 
-        if (seq !== requestSeqRef.current) return;
+      const incoming = res.items || [];
+      const existingIds = new Set(itemsRef.current.map((x) => x.id));
+      const fresh = incoming.filter((x) => x.id && !existingIds.has(x.id));
 
-        const incoming = res.items || [];
-        const existingIds = new Set(itemsRef.current.map((x) => x.id));
-        const fresh = incoming.filter((x) => x.id && !existingIds.has(x.id));
-
-        currentPage = nextPageNum;
-        if (typeof res.next_min_price === 'number' && res.next_min_price > 0) {
-          cursorMinPrice = res.next_min_price;
-        }
-        moreAvailable = Boolean(res.has_more);
-
-        if (fresh.length > 0) {
-          const merged = [...itemsRef.current, ...fresh];
-          itemsRef.current = merged;
-          setItems(merged);
-          break;
-        }
-        attempts += 1;
+      const merged = fresh.length > 0 ? [...itemsRef.current, ...fresh] : itemsRef.current;
+      if (fresh.length > 0) {
+        itemsRef.current = merged;
+        setItems(merged);
       }
 
-      if (seq === requestSeqRef.current) {
-        setPage(currentPage);
-        setNextMinPrice(cursorMinPrice);
-        setHasMore(moreAvailable);
+      if (typeof res.total_available === 'number') {
+        setTotalAvailable(res.total_available);
+      } else if (typeof res.total === 'number' && res.total > 0) {
+        setTotalAvailable((prev) => Math.max(prev, res.total));
       }
+
+      const moreAvailable =
+        incoming.length === 0
+          ? false
+          : typeof res.has_more === 'boolean'
+            ? res.has_more && fresh.length > 0
+            : fresh.length > 0 && incoming.length >= 50;
+      setHasMore(moreAvailable);
     } catch {
       // keep existing items & allow user to retry via scroll or button
     } finally {
@@ -331,7 +340,23 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
         setLoadingMore(false);
       }
     }
-  }, [loading, hasMore, page, nextMinPrice, collection, marketParam, debouncedSearch, sort]);
+  }, [
+    loading,
+    hasMore,
+    collection,
+    marketParam,
+    debouncedSearch,
+    modelParam,
+    backdropParam,
+    symbolParam,
+    minPriceParam,
+    maxPriceParam,
+    proFilters.niceNumberOnly,
+    proFilters.monochromeOnly,
+    proFilters.craftedOnly,
+    proFilters.showLocked,
+    sort,
+  ]);
 
   useEffect(() => {
     fetchInitialListings();
@@ -665,9 +690,18 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           </button>
 
           <span className="text-xs font-extrabold text-[#0B1120] tabular-nums truncate">
-            {selectedCollectionObj && selectedCollectionObj.listed_count > filteredItems.length && !debouncedSearch && activeProFiltersCount === 0
-              ? `${filteredItems.length} / ${selectedCollectionObj.listed_count} лотів`
-              : `${filteredItems.length}${hasMore ? '+' : ''} лотів`}
+            {(() => {
+              const realTotal = Math.max(
+                totalAvailable,
+                selectedCollectionObj && !debouncedSearch && activeProFiltersCount === 0 && effectiveMarkets.length === 0
+                  ? selectedCollectionObj.listed_count || 0
+                  : 0,
+              );
+              if (realTotal > filteredItems.length) {
+                return `Показано ${filteredItems.length.toLocaleString('uk-UA')} із ${realTotal.toLocaleString('uk-UA')} на продажі`;
+              }
+              return `${filteredItems.length.toLocaleString('uk-UA')} лотів`;
+            })()}
           </span>
 
           <select
@@ -790,13 +824,13 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   haptic('light');
                   loadNextPage();
                 }}
-                className="px-5 py-2.5 rounded-xl bg-[#F4F7FB] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] text-xs font-bold cursor-pointer transition-colors"
+                className="px-5 py-2.5 rounded-xl bg-[#F4F7FB] hover:bg-[#E8F5FE] border border-[#E2E8F0] hover:border-[#BAE3FC] text-[#0B1120] text-xs font-bold cursor-pointer transition-colors"
               >
-                Завантажити ще NFT
+                Завантажити ще
               </button>
             ) : (
               <p className="text-[11px] font-semibold text-[#64748B]">
-                Завантажено всі доступні лоти ({filteredItems.length})
+                Завантажено всі доступні лоти ({filteredItems.length.toLocaleString('uk-UA')})
               </p>
             )}
           </div>

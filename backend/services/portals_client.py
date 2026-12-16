@@ -465,6 +465,56 @@ class PortalsClient:
         self._cache_set(cache_key, result, ttl=300.0)
         return result
 
+    async def search_nfts_with_total(
+        self,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        sort: str = "listed_at_desc",
+        collection_ids: str | None = None,
+        min_price: float | None = None,
+        max_price: float | None = None,
+        search: str | None = None,
+        filter_by_models: str | None = None,
+        filter_by_backdrops: str | None = None,
+        filter_by_symbols: str | None = None,
+        force_refresh: bool = False,
+    ) -> tuple[list[dict[str, Any]], int]:
+        """GET /nfts/search returning (results, total_count) with offset pagination (cached 12s)."""
+        safe_offset = max(0, int(offset or 0))
+        params: dict[str, Any] = {"limit": limit, "offset": safe_offset, "sort": sort}
+        if collection_ids:
+            params["collection_ids"] = collection_ids
+        if min_price is not None and min_price > 0:
+            params["min_price"] = min_price
+        if max_price is not None and max_price > 0:
+            params["max_price"] = max_price
+        if search:
+            params["search"] = search
+        if filter_by_models:
+            params["filter_by_models"] = filter_by_models
+        if filter_by_backdrops:
+            params["filter_by_backdrops"] = filter_by_backdrops
+        if filter_by_symbols:
+            params["filter_by_symbols"] = filter_by_symbols
+
+        cache_key = f"nfts_total:{sorted(params.items())}"
+        if not force_refresh:
+            cached = self._cache_get(cache_key)
+            if cached is not None:
+                return cached
+
+        data = await self._request("/nfts/search", params=params)
+        if data and isinstance(data.get("results"), list):
+            items = data["results"]
+            total_count = to_int(data.get("total_count"), 0)
+            result = (items, total_count)
+            self._cache_set(cache_key, result, ttl=12.0)
+            return result
+
+        stale = self._cache_get(cache_key, allow_stale=True)
+        return stale if stale is not None else ([], 0)
+
     async def search_nfts(
         self,
         *,
@@ -481,38 +531,20 @@ class PortalsClient:
         force_refresh: bool = False,
     ) -> list[dict[str, Any]]:
         """GET /nfts/search (cached 12s)."""
-        params: dict[str, Any] = {"limit": limit, "sort": sort}
-        if offset > 0:
-            params["offset"] = offset
-        if collection_ids:
-            params["collection_ids"] = collection_ids
-        if min_price is not None and min_price > 0:
-            params["min_price"] = min_price
-        if max_price is not None and max_price > 0:
-            params["max_price"] = max_price
-        if search:
-            params["search"] = search
-        if filter_by_models:
-            params["filter_by_models"] = filter_by_models
-        if filter_by_backdrops:
-            params["filter_by_backdrops"] = filter_by_backdrops
-        if filter_by_symbols:
-            params["filter_by_symbols"] = filter_by_symbols
-
-        cache_key = f"nfts:{sorted(params.items())}"
-        if not force_refresh:
-            cached = self._cache_get(cache_key)
-            if cached is not None:
-                return cached
-
-        data = await self._request("/nfts/search", params=params)
-        if data and isinstance(data.get("results"), list):
-            items = data["results"]
-            self._cache_set(cache_key, items, ttl=12.0)
-            return items
-
-        stale = self._cache_get(cache_key, allow_stale=True)
-        return stale if stale is not None else []
+        items, _ = await self.search_nfts_with_total(
+            limit=limit,
+            offset=offset,
+            sort=sort,
+            collection_ids=collection_ids,
+            min_price=min_price,
+            max_price=max_price,
+            search=search,
+            filter_by_models=filter_by_models,
+            filter_by_backdrops=filter_by_backdrops,
+            filter_by_symbols=filter_by_symbols,
+            force_refresh=force_refresh,
+        )
+        return items
 
     async def get_nft_by_id(self, nft_id: str) -> dict[str, Any] | None:
         """GET /nfts/{uuid} (cached 30s)."""
