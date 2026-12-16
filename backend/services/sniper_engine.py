@@ -21,6 +21,24 @@ from backend.services.visual_analyzer import visual_analyzer
 from backend.services.ws_manager import ws_manager
 
 
+TON_RANGE_BOUNDS: dict[str, tuple[float, float]] = {
+    "1-100": (1.0, 100.0),
+    "100-250": (100.0, 250.0),
+    "250-500": (250.0, 500.0),
+    "500-1000": (500.0, 1000.0),
+    "1000+": (1000.0, 1_000_000.0),
+}
+
+
+def _price_in_ton_ranges(price: float, ranges: list[str]) -> str | None:
+    """Return matching range label if price sits inside any user-selected TON band."""
+    for r in ranges:
+        bounds = TON_RANGE_BOUNDS.get(r)
+        if bounds and bounds[0] <= price <= bounds[1]:
+            return r
+    return None
+
+
 def _effective_reference_floor(listing: AnalyzedListing) -> float:
     """Use max(collection_floor, model_floor) so rare underpriced models (50-500 TON) aren't falsely rejected."""
     return max(float(listing.collection_floor or 0.0), float(listing.model_floor or 0.0))
@@ -435,12 +453,91 @@ class SniperEngine:
                     rules.append(r)
 
         if not rules:
-            return []
+            rules = []
 
-        listings = await self._gather_candidates_for_rules(rules)
         triggered_alerts: list[dict[str, Any]] = []
         triggered_rule_ids: set[int] = set()
         now_ts = time.time()
+
+        # --- CONTINUOUS FAT-FINGER / ULTRA-BELOW-FLOOR MISTAKE SNIPER ---
+        mistake_ranges = runtime_config.mistake_ton_ranges
+        if runtime_config.mistake_sniper_enabled and mistake_ranges:
+            try:
+                newest_batch, disc_batch = await asyncio.gather(
+                    analytics_engine.get_analyzed_listings(sort="newest", limit=50),
+                    analytics_engine.get_analyzed_listings(sort="discount_desc", limit=50),
+                )
+                mistake_pool: dict[str, AnalyzedListing] = {}
+                for it in [*newest_batch, *disc_batch]:
+                    if it.id and it.id not in mistake_pool:
+                        mistake_pool[it.id] = it
+
+                for listing in mistake_pool.values():
+                    if listing.liquidity_score < 30 or listing.verdict == "OVERPRICED":
+                        continue
+                    matched_band = _price_in_ton_ranges(listing.price, mistake_ranges)
+                    if not matched_band:
+                        continue
+
+                    ref_floor = _effective_reference_floor(listing)
+                    if ref_floor <= 0:
+                        continue
+                    below_floor_pct = round((1.0 - (listing.price / ref_floor)) * 100.0, 1)
+                    is_fat_finger = (
+                        below_floor_pct >= 18.0
+                        and listing.net_profit_ton >= 0.8
+                    ) or (
+                        listing.discount_percent >= 28.0
+                        and listing.net_profit_ton >= 1.5
+                        and listing.price <= ref_floor * 0.90
+                    )
+                    if not is_fat_finger:
+                        continue
+
+                    dedup_key = f"mistake:{admin_uid}:{listing.tg_id or listing.id}"
+                    if dedup_key in self._seen_keys:
+                        continue
+                    if cloud_store.is_configured and await cloud_store.is_alert_seen(dedup_key):
+                        self._seen_keys.add(dedup_key)
+                        continue
+                    self._seen_keys.add(dedup_key)
+                    if cloud_store.is_configured:
+                        await cloud_store.mark_alert_seen(dedup_key)
+
+                    rule_label = f"Помилка продавця · {matched_band} TON (-{below_floor_pct:.0f}% від флора)"
+                    tg_html = format_telegram_alert_html(listing, rule_label)
+                    tg_sent = False
+                    if self._send_tg_alert:
+                        try:
+                            tg_sent = await self._send_tg_alert(listing, rule_label, chat_id=admin_uid)
+                        except TypeError:
+                            tg_sent = await self._send_tg_alert(listing, rule_label)
+                        except Exception as exc:
+                            logger.warning(f"Mistake sniper Telegram dispatch error: {exc}")
+
+                    log_entry = await db.add_alert_log(
+                        alert_type="mistake_sniper",
+                        rule_id=None,
+                        rule_name=rule_label,
+                        listing_id=listing.id,
+                        title=f"Ультра-злив: {listing.collection_name} #{listing.number} за {listing.price} TON (флор {ref_floor} TON)",
+                        summary=f"-{below_floor_pct:.0f}% від флора | Профіт +{listing.net_profit_ton:.2f} TON",
+                        payload=listing.model_dump(),
+                        telegram_html=tg_html,
+                        telegram_sent=tg_sent,
+                        user_id=admin_uid,
+                    )
+                    await ws_manager.broadcast("sniper_alert", log_entry)
+                    triggered_alerts.append(log_entry)
+                    if len(triggered_alerts) >= 4:
+                        break
+            except Exception as exc:
+                logger.debug(f"Mistake sniper sweep skipped: {exc}")
+
+        if not rules:
+            return triggered_alerts
+
+        listings = await self._gather_candidates_for_rules(rules)
 
         for listing in listings:
             # Liquidity guard: skip dead illiquid collections

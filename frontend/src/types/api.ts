@@ -80,6 +80,165 @@ export interface AnalyzedListing {
   similarity_percent?: number;
   similarity_label?: string;
   similarity_reason?: string;
+  locked_until?: string | null;
+  is_crafted?: boolean;
+  craft_tier?: string | null;
+}
+
+export interface MarketOverviewDailyPoint {
+  date: string;
+  label: string;
+  total_ton: number;
+  sales_count: number;
+  by_market: Record<string, number>;
+}
+
+export interface MarketOverviewResponse {
+  market_cap_ton: number;
+  market_cap_usd: number;
+  mcap_change_24h: number;
+  mcap_change_7d: number;
+  total_listed: number;
+  listed_percent: number;
+  listed_by_market: Record<string, number>;
+  volume_24h: number;
+  volume_7d: number;
+  volume_30d: number;
+  sales_24h: number;
+  sales_7d: number;
+  sales_30d: number;
+  volume_by_market: Record<'24h' | '7d' | '30d', Record<string, number>>;
+  market_shares: Record<string, number>;
+  total_minted: number;
+  alive_now: number;
+  upgraded: number;
+  burned_total: number;
+  burned_24h: number;
+  daily_series: MarketOverviewDailyPoint[];
+  ton_usd: number;
+  source: string;
+}
+
+export interface ActivitySalePoint {
+  n: number;
+  model: string;
+  backdrop: string;
+  market: string;
+  price: number;
+  ts: number;
+  time_ago: string;
+  kind: string;
+  photo_url?: string;
+}
+
+export interface ActivityListingPoint {
+  n: number;
+  model: string;
+  backdrop: string;
+  symbol: string;
+  market: string;
+  price: number;
+  ts: number;
+  time_ago: string;
+  locked_until?: string | number | null;
+  url?: string;
+  photo_url?: string;
+}
+
+export interface CollectionActivityResponse {
+  collection: {
+    id: string;
+    name: string;
+    short_name: string;
+    photo_url?: string;
+    supply: number;
+    alive: number;
+    burned: number;
+    crafted: number;
+    upgraded: number;
+    not_upgraded: number;
+    floor: number;
+    floor_change_24h: number;
+    floor_change_7d: number;
+    best_offer: number;
+    sales_24h: number;
+    volume_24h: number;
+    volume_7d: number;
+    listed: number;
+    listed_percent: number;
+    owners: number;
+    owners_percent: number;
+  };
+  timeframe: string;
+  period_sales_count: number;
+  period_volume_ton: number;
+  scatter_sales: ActivitySalePoint[];
+  activity_sales: ActivitySalePoint[];
+  activity_listings: ActivityListingPoint[];
+}
+
+export interface CraftedModelRow {
+  name: string;
+  tier: string;
+  rarity_percent: number;
+  alive: number;
+  on_sale_count: number;
+  min_price: number | null;
+  last_sale_price: number | null;
+  last_sale_ago: string | null;
+  photo_url: string;
+}
+
+export interface CollectionCraftsResponse {
+  collection_name: string;
+  short_name: string;
+  has_crafts: boolean;
+  summary: {
+    day: { success: number; failed: number | null; burned: number };
+    week: { success: number; failed: number | null; burned: number };
+    month: { success: number; failed: number | null; burned: number };
+    all: { success: number; failed: number | null; burned: number };
+  };
+  success_rate_percent: number;
+  single_gift_chance_percent: number;
+  tiers: { legendary: number; epic: number; rare: number; uncommon: number };
+  history_since: string | null;
+  by_day: Array<{ day: string; crafted: number; burned: number }>;
+  crafted_models: CraftedModelRow[];
+}
+
+export interface SidebarModelTrait {
+  name: string;
+  rarity_percent: number;
+  tier: string | null;
+  floor_price: number;
+  count: number;
+  photo_url: string;
+}
+
+export interface SidebarBackdropTrait {
+  name: string;
+  rarity_percent: number;
+  floor_price: number;
+  count: number;
+  center_hex: string;
+  edge_hex: string;
+}
+
+export interface SidebarSymbolTrait {
+  name: string;
+  rarity_percent: number;
+  floor_price: number;
+  count: number;
+  pattern_url: string;
+}
+
+export interface ScannerTraitsResponse {
+  short_name: string;
+  collection_name: string;
+  models: SidebarModelTrait[];
+  backdrops: SidebarBackdropTrait[];
+  symbols: SidebarSymbolTrait[];
 }
 
 export interface VisualTwinsDemand {
@@ -498,6 +657,10 @@ export interface AppSettings {
   portals_init_data: string;
   mrkt_init_data: string;
   tonnel_init_data: string;
+  giftsniper_api_key?: string;
+  has_giftsniper_api_key?: boolean;
+  mistake_sniper_enabled?: boolean;
+  mistake_ton_ranges?: string;
   gemini_api_key?: string;
   openai_api_key?: string;
   bot_connected?: boolean;

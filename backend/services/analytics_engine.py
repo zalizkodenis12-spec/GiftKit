@@ -608,6 +608,24 @@ class AnalyticsEngine:
             or (market == "fragment" and fragment_client.last_live_ok)
         )
 
+        locked_raw = raw.get("unlocks_at") or raw.get("locked_until") or raw.get("export_at")
+        locked_until_str: str | None = None
+        if locked_raw:
+            if isinstance(locked_raw, (int, float)) and locked_raw > time.time():
+                locked_until_str = datetime.fromtimestamp(float(locked_raw), tz=timezone.utc).isoformat()
+            elif isinstance(locked_raw, str) and locked_raw.strip():
+                locked_until_str = locked_raw.strip()
+
+        model_rar = next((a.rarity_percent for a in attributes if a.type == "model"), 5.0)
+        craft_tier: str | None = None
+        if model_rar <= 0.35:
+            craft_tier = "LEGENDARY"
+        elif model_rar <= 0.75:
+            craft_tier = "EPIC"
+        elif model_rar <= 1.2:
+            craft_tier = "RARE"
+        is_crafted_flag = bool(raw.get("is_crafted") or raw.get("crafted") or (craft_tier in {"LEGENDARY", "EPIC"}))
+
         return AnalyzedListing(
             id=item_id,
             tg_id=effective_tg_id,
@@ -649,6 +667,9 @@ class AnalyticsEngine:
             market_prices=mpoints,
             recent_sales=generate_recent_sales(short_name, (collection_floor + model_floor) / 2.0, sales_24h, 4),
             is_live=listing_is_live,
+            locked_until=locked_until_str,
+            is_crafted=is_crafted_flag,
+            craft_tier=craft_tier,
         )
 
     @staticmethod
@@ -851,10 +872,16 @@ class AnalyticsEngine:
         collection: str | None = None,
         market: str | None = None,
         search: str | None = None,
+        model: str | None = None,
+        backdrop: str | None = None,
+        symbol: str | None = None,
         min_discount: float = -100.0,
         min_price: float | None = None,
         max_price: float | None = None,
         rare_combo_only: bool = False,
+        monochrome_only: bool = False,
+        crafted_only: bool = False,
+        show_locked: bool = True,
         visual_top_only: bool = False,
         nice_number_only: bool = False,
         sort: str = "discount_desc",
@@ -889,7 +916,13 @@ class AnalyticsEngine:
             page_num == 0
             and not clean_collection
             and not portals_search
+            and not (model or "").strip()
+            and not (backdrop or "").strip()
+            and not (symbol or "").strip()
+            and not monochrome_only
+            and not crafted_only
             and not min_price
+            and not max_price
             and not only_external
             and sort != "price_asc"
             and not force_refresh
@@ -910,7 +943,13 @@ class AnalyticsEngine:
                     page_num == 0
                     and not clean_collection
                     and not portals_search
+                    and not (model or "").strip()
+                    and not (backdrop or "").strip()
+                    and not (symbol or "").strip()
+                    and not monochrome_only
+                    and not crafted_only
                     and not min_price
+                    and not max_price
                     and not only_external
                     and sort != "price_asc"
                     and not force_refresh
@@ -944,10 +983,21 @@ class AnalyticsEngine:
                         collections,
                     )
 
+                    if (model or "").strip():
+                        filter_models = (model or "").strip()
+                        external_search = filter_models.split(",")[0].strip()
+                    if (backdrop or "").strip():
+                        filter_backdrops = (backdrop or "").strip()
+                        if not external_search:
+                            external_search = filter_backdrops.split(",")[0].strip()
+                    filter_symbols = (symbol or "").strip() or None
+                    if filter_symbols and not external_search:
+                        external_search = filter_symbols.split(",")[0].strip()
+
                     merged_raw: list[dict[str, Any]] = []
                     used_price_ladder = False
                     has_portals_query = bool(
-                        col_id_param or portals_text_search or filter_models or filter_backdrops
+                        col_id_param or portals_text_search or filter_models or filter_backdrops or filter_symbols
                     )
 
                     if only_external:
@@ -1012,6 +1062,7 @@ class AnalyticsEngine:
                                     search=portals_text_search,
                                     filter_by_models=filter_models,
                                     filter_by_backdrops=filter_backdrops,
+                                    filter_by_symbols=filter_symbols,
                                     min_price=min_price,
                                     max_price=max_price,
                                     force_refresh=force_refresh,
@@ -1025,6 +1076,7 @@ class AnalyticsEngine:
                                     search=portals_text_search,
                                     filter_by_models=filter_models,
                                     filter_by_backdrops=filter_backdrops,
+                                    filter_by_symbols=filter_symbols,
                                     min_price=min_price,
                                     max_price=max_price,
                                     force_refresh=force_refresh,
@@ -1039,6 +1091,7 @@ class AnalyticsEngine:
                                     search=portals_text_search,
                                     filter_by_models=filter_models,
                                     filter_by_backdrops=filter_backdrops,
+                                    filter_by_symbols=filter_symbols,
                                     min_price=cursor_price,
                                     max_price=max_price,
                                     force_refresh=force_refresh,
@@ -1054,6 +1107,7 @@ class AnalyticsEngine:
                                     search=portals_text_search,
                                     filter_by_models=filter_models,
                                     filter_by_backdrops=filter_backdrops,
+                                    filter_by_symbols=filter_symbols,
                                     max_price=max_price,
                                     force_refresh=force_refresh,
                                 )
@@ -1066,6 +1120,7 @@ class AnalyticsEngine:
                                     search=portals_text_search,
                                     filter_by_models=filter_models,
                                     filter_by_backdrops=filter_backdrops,
+                                    filter_by_symbols=filter_symbols,
                                     max_price=max_price,
                                     force_refresh=force_refresh,
                                 )
@@ -1079,6 +1134,7 @@ class AnalyticsEngine:
                                     search=portals_text_search,
                                     filter_by_models=filter_models,
                                     filter_by_backdrops=filter_backdrops,
+                                    filter_by_symbols=filter_symbols,
                                     max_price=max_price,
                                     force_refresh=force_refresh,
                                 )
@@ -1092,6 +1148,7 @@ class AnalyticsEngine:
                                     search=portals_text_search,
                                     filter_by_models=filter_models,
                                     filter_by_backdrops=filter_backdrops,
+                                    filter_by_symbols=filter_symbols,
                                     max_price=max_price,
                                     force_refresh=force_refresh,
                                 )
@@ -1106,6 +1163,7 @@ class AnalyticsEngine:
                                     search=portals_text_search,
                                     filter_by_models=filter_models,
                                     filter_by_backdrops=filter_backdrops,
+                                    filter_by_symbols=filter_symbols,
                                     min_price=cursor_price,
                                     max_price=max_price,
                                     force_refresh=force_refresh,
@@ -1340,7 +1398,10 @@ class AnalyticsEngine:
                             analyzed.append(res)
 
                     # Run bounded concurrent pixel harmony & monochrome analysis (fast LRU cached)
-                    await self._enrich_listings_with_visuals(analyzed)
+                    await self._enrich_listings_with_visuals(
+                        analyzed,
+                        max_pixel_targets=60 if monochrome_only else 28,
+                    )
 
                     if (
                         page_num == 0
@@ -1377,8 +1438,34 @@ class AnalyticsEngine:
                 items = direct if direct else secondary
         if min_discount > -99.0:
             items = [i for i in items if i.discount_percent >= min_discount]
+        if min_price is not None and min_price > 0:
+            items = [i for i in items if i.price >= min_price]
         if max_price is not None and max_price > 0:
             items = [i for i in items if i.price <= max_price]
+        if (model or "").strip():
+            wanted_models = {m.strip().lower() for m in model.split(",") if m.strip()}
+            items = [
+                i for i in items
+                if any(a.type == "model" and a.value.lower() in wanted_models for a in i.attributes)
+            ]
+        if (backdrop or "").strip():
+            wanted_bgs = {b.strip().lower() for b in backdrop.split(",") if b.strip()}
+            items = [
+                i for i in items
+                if any(a.type == "backdrop" and a.value.lower() in wanted_bgs for a in i.attributes)
+            ]
+        if (symbol or "").strip():
+            wanted_syms = {s.strip().lower() for s in symbol.split(",") if s.strip()}
+            items = [
+                i for i in items
+                if any(a.type == "symbol" and a.value.lower() in wanted_syms for a in i.attributes)
+            ]
+        if not show_locked:
+            items = [i for i in items if not i.locked_until]
+        if monochrome_only:
+            items = [i for i in items if i.is_monochrome]
+        if crafted_only:
+            items = [i for i in items if i.is_crafted]
         if rare_combo_only:
             items = [i for i in items if i.is_rare_combo or i.is_monochrome]
         if visual_top_only:

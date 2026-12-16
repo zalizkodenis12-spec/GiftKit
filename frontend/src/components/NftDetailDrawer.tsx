@@ -279,6 +279,22 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 <span className="px-2 py-0.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] text-[10.5px] font-semibold tabular-nums">
                   {item.sales_24h} прод/24г
                 </span>
+                {item.craft_tier && (
+                  <span className="px-2 py-0.5 rounded-lg bg-[#0B1120] text-white text-[10px] font-extrabold">
+                    {item.craft_tier}
+                  </span>
+                )}
+                {item.locked_until && (() => {
+                  const ms = new Date(item.locked_until).getTime() - Date.now();
+                  if (Number.isNaN(ms) || ms <= 0) return null;
+                  const days = Math.floor(ms / 86400000);
+                  const hours = Math.floor((ms % 86400000) / 3600000);
+                  return (
+                    <span className="px-2 py-0.5 rounded-lg bg-[#F1F5F9] border border-[#CBD5E1] text-[#334155] text-[10px] font-bold tabular-nums">
+                      Лок: {days > 0 ? `${days}д ` : ''}{hours}г
+                    </span>
+                  );
+                })()}
               </div>
 
               <div className="mt-2 w-full h-1.5 rounded-full bg-[#E8F5FE] overflow-hidden">

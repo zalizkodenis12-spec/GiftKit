@@ -477,6 +477,7 @@ class PortalsClient:
         search: str | None = None,
         filter_by_models: str | None = None,
         filter_by_backdrops: str | None = None,
+        filter_by_symbols: str | None = None,
         force_refresh: bool = False,
     ) -> list[dict[str, Any]]:
         """GET /nfts/search (cached 12s)."""
@@ -495,6 +496,8 @@ class PortalsClient:
             params["filter_by_models"] = filter_by_models
         if filter_by_backdrops:
             params["filter_by_backdrops"] = filter_by_backdrops
+        if filter_by_symbols:
+            params["filter_by_symbols"] = filter_by_symbols
 
         cache_key = f"nfts:{sorted(params.items())}"
         if not force_refresh:

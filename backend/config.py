@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     PORTALS_INIT_DATA: str = ""
     MRKT_INIT_DATA: str = ""
     TONNEL_INIT_DATA: str = ""
+    GIFTSNIPER_API_KEY: str = ""
+
+    # Fat-Finger / Ultra-Below-Floor Mistake Sniper (24/7 continuous monitor)
+    MISTAKE_SNIPER_ENABLED: bool = True
+    MISTAKE_TON_RANGES: str = "1-100,100-250,250-500,500-1000,1000+"
 
     # Optional AI Vision LLM Keys (Gemini 2.0 Flash / OpenAI GPT-4o-mini)
     GEMINI_API_KEY: str = ""
@@ -106,6 +111,9 @@ SETTINGS_KEYS: dict[str, tuple[str, type]] = {
     "portals_init_data": ("PORTALS_INIT_DATA", str),
     "mrkt_init_data": ("MRKT_INIT_DATA", str),
     "tonnel_init_data": ("TONNEL_INIT_DATA", str),
+    "giftsniper_api_key": ("GIFTSNIPER_API_KEY", str),
+    "mistake_sniper_enabled": ("MISTAKE_SNIPER_ENABLED", bool),
+    "mistake_ton_ranges": ("MISTAKE_TON_RANGES", str),
     "gemini_api_key": ("GEMINI_API_KEY", str),
     "openai_api_key": ("OPENAI_API_KEY", str),
 }
@@ -118,6 +126,7 @@ SECRET_KEYS = {
     "portals_init_data",
     "mrkt_init_data",
     "tonnel_init_data",
+    "giftsniper_api_key",
     "gemini_api_key",
     "openai_api_key",
 }
@@ -259,6 +268,21 @@ class RuntimeConfig:
     @property
     def openai_api_key(self) -> str:
         return str(self.get("openai_api_key"))
+
+    @property
+    def giftsniper_api_key(self) -> str:
+        return str(self.get("giftsniper_api_key") or "")
+
+    @property
+    def mistake_sniper_enabled(self) -> bool:
+        return bool(self.get("mistake_sniper_enabled"))
+
+    @property
+    def mistake_ton_ranges(self) -> list[str]:
+        raw = str(self.get("mistake_ton_ranges") or "").strip()
+        if not raw:
+            return []
+        return [r.strip() for r in raw.split(",") if r.strip()]
 
 
 base_settings = Settings()

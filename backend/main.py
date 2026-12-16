@@ -688,10 +688,16 @@ async def get_scanner_listings(
     collection: str | None = Query(default=None),
     market: str | None = Query(default=None),
     search: str | None = Query(default=None),
+    model: str | None = Query(default=None),
+    backdrop: str | None = Query(default=None),
+    symbol: str | None = Query(default=None),
     min_discount: float = Query(default=-100.0),
     min_price: float | None = Query(default=None),
     max_price: float | None = Query(default=None),
     rare_combo_only: bool = Query(default=False),
+    monochrome_only: bool = Query(default=False),
+    crafted_only: bool = Query(default=False),
+    show_locked: bool = Query(default=True),
     visual_top_only: bool = Query(default=False),
     nice_number_only: bool = Query(default=False),
     sort: str = Query(default="discount_desc"),
@@ -704,10 +710,16 @@ async def get_scanner_listings(
                 collection=collection,
                 market=market,
                 search=search,
+                model=model,
+                backdrop=backdrop,
+                symbol=symbol,
                 min_discount=min_discount,
                 min_price=min_price,
                 max_price=max_price,
                 rare_combo_only=rare_combo_only,
+                monochrome_only=monochrome_only,
+                crafted_only=crafted_only,
+                show_locked=show_locked,
                 visual_top_only=visual_top_only,
                 nice_number_only=nice_number_only,
                 sort=sort,
@@ -721,10 +733,16 @@ async def get_scanner_listings(
             collection=collection,
             market=market,
             search=search,
+            model=model,
+            backdrop=backdrop,
+            symbol=symbol,
             min_discount=min_discount,
             min_price=min_price,
             max_price=max_price,
             rare_combo_only=rare_combo_only,
+            monochrome_only=monochrome_only,
+            crafted_only=crafted_only,
+            show_locked=show_locked,
             visual_top_only=visual_top_only,
             nice_number_only=nice_number_only,
             sort=sort,
@@ -837,6 +855,58 @@ async def search_visual_twins_endpoint(
 async def get_analytics_whales(limit: int = Query(default=12, ge=1, le=30)) -> dict[str, Any]:
     events = await analytics_engine.get_whale_events(limit=limit)
     return {"events": [e.model_dump() for e in events]}
+
+
+@app.get("/api/analytics/market-overview")
+async def get_analytics_market_overview() -> dict[str, Any]:
+    """Global Telegram Gifts market statistics & 30-day volume split across all 5 markets."""
+    from backend.services.market_stats_service import get_market_overview
+
+    return await get_market_overview(analytics_engine)
+
+
+@app.get("/api/analytics/collection/{short_name}/activity")
+async def get_analytics_collection_activity(
+    short_name: str,
+    timeframe: str = Query(default="7d"),
+    markets: str | None = Query(default=None),
+) -> dict[str, Any]:
+    """Extended collection overview + real sales scatter plot + live activity feed."""
+    from backend.services.market_stats_service import get_collection_activity
+
+    mkt_set = (
+        {m.strip().lower() for m in markets.split(",") if m.strip() and m.strip().lower() != "all"}
+        if markets
+        else None
+    )
+    try:
+        return await get_collection_activity(
+            analytics_engine,
+            short_name=short_name,
+            timeframe=timeframe,
+            markets_filter=mkt_set or None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/analytics/collection/{short_name}/crafts")
+async def get_analytics_collection_crafts(short_name: str) -> dict[str, Any]:
+    """Real craft statistics, daily burn/craft history & crafted models table."""
+    from backend.services.market_stats_service import get_collection_crafts
+
+    try:
+        return await get_collection_crafts(analytics_engine, short_name=short_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/scanner/traits")
+async def get_scanner_traits(collection: str = Query(default="")) -> dict[str, Any]:
+    """Return full models (with images), backdrops (with radial hex) & symbols (with PNG) for Filter Sidebar."""
+    from backend.services.market_stats_service import get_collection_traits_for_sidebar
+
+    return await get_collection_traits_for_sidebar(analytics_engine, short_name=collection)
 
 
 @app.get("/api/analytics/model-preview")

@@ -48,9 +48,20 @@ const DEFAULT_SETTINGS: AppSettings = {
   portals_init_data: '',
   mrkt_init_data: '',
   tonnel_init_data: '',
+  giftsniper_api_key: '',
+  mistake_sniper_enabled: true,
+  mistake_ton_ranges: '1-100,100-250,250-500,500-1000,1000+',
   gemini_api_key: '',
   openai_api_key: '',
 };
+
+const MISTAKE_TON_BANDS = [
+  { key: '1-100', label: '1–100 TON' },
+  { key: '100-250', label: '100–250 TON' },
+  { key: '250-500', label: '250–500 TON' },
+  { key: '500-1000', label: '500–1000 TON' },
+  { key: '1000+', label: '1000+ TON' },
+];
 
 const MARKET_DEFINITIONS = [
   {
@@ -144,7 +155,22 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
   const [saving, setSaving] = useState(false);
   const [testingTg, setTestingTg] = useState(false);
   const [expandedMarket, setExpandedMarket] = useState<string | null>(null);
+  const [mistakeMenuOpen, setMistakeMenuOpen] = useState<boolean>(false);
   const [avatarErr, setAvatarErr] = useState(false);
+
+  const activeMistakeRanges = (settings.mistake_ton_ranges || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const toggleMistakeRange = (bandKey: string) => {
+    haptic('light');
+    const exists = activeMistakeRanges.includes(bandKey);
+    const next = exists
+      ? activeMistakeRanges.filter((k) => k !== bandKey)
+      : [...activeMistakeRanges, bandKey];
+    setSettings({ ...settings, mistake_ton_ranges: next.join(',') });
+  };
 
   // Slide-Up "Мій профіль" Bottom Sheet State
   const [showProfileSheet, setShowProfileSheet] = useState(false);
@@ -650,8 +676,89 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
           </section>
         </div>
 
-        {/* Right Column: AI Vision + Telegram Bot + Risk Management */}
+        {/* Right Column: Mistake Sniper + AI Vision + Telegram Bot + Risk Management */}
         <div className="space-y-4">
+          {/* Collapsible Fat-Finger / Ultra-Low Mistake Sniper Ranges Block (Zero Emojis) */}
+          <section className="ton-card rounded-2xl p-4 space-y-2.5 border-[#BAE3FC]">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  haptic('light');
+                  setMistakeMenuOpen((prev) => !prev);
+                }}
+                className="flex items-center gap-2 text-left min-w-0 flex-1 cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-4 h-4 text-[#0098EA]" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="font-display text-[14px] font-extrabold text-[#0B1120] truncate">
+                    Ловець помилок (нижче флора)
+                  </h2>
+                  <p className="text-[10.5px] text-[#64748B] truncate">
+                    {settings.mistake_sniper_enabled !== false
+                      ? `Активні діапазони: ${activeMistakeRanges.length}/${MISTAKE_TON_BANDS.length}`
+                      : 'Вимкнено'}
+                  </p>
+                </div>
+                {mistakeMenuOpen ? (
+                  <ChevronUp className="w-4 h-4 text-[#64748B] shrink-0" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-[#64748B] shrink-0" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  haptic('light');
+                  setSettings({
+                    ...settings,
+                    mistake_sniper_enabled: settings.mistake_sniper_enabled === false,
+                  });
+                }}
+                className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
+                  settings.mistake_sniper_enabled !== false ? 'bg-[#0098EA]' : 'bg-[#CBD5E1]'
+                }`}
+                aria-label="Увімкнути ловець помилок"
+              >
+                <span
+                  className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+                    settings.mistake_sniper_enabled !== false ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {mistakeMenuOpen && (
+              <div className="pt-2 border-t border-[#E2E8F0] space-y-2.5">
+                <p className="text-[11px] font-medium text-[#334155] leading-snug">
+                  Постійний моніторинг усього ринку на помилкові лістинги значно нижче флора з миттєвою відправкою в Telegram. Оберіть діапазони TON:
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  {MISTAKE_TON_BANDS.map((band) => {
+                    const selected = activeMistakeRanges.includes(band.key);
+                    return (
+                      <button
+                        key={band.key}
+                        type="button"
+                        onClick={() => toggleMistakeRange(band.key)}
+                        className={`h-9 px-2.5 rounded-xl text-[11.5px] font-extrabold border transition-colors cursor-pointer tabular-nums ${
+                          selected
+                            ? 'bg-[#0098EA] text-white border-[#0098EA]'
+                            : 'bg-[#F8FAFC] text-[#334155] border-[#E2E8F0] hover:border-[#BAE3FC]'
+                        }`}
+                      >
+                        {band.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+
           {/* AI Vision (Оцінка естетики) Card */}
           <section className="ton-card rounded-2xl p-4 space-y-2.5 border-[#BAE3FC]">
             <div className="flex items-center justify-between gap-2">

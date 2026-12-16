@@ -15,10 +15,15 @@ import type {
   AnalyzedListing,
   ArbitrageOpportunity,
   CollectionSummary,
+  ScannerTraitsResponse,
 } from '../types/api';
 import { formatTon, getMarketMeta, haptic } from '../utils/format';
 import { NftCard } from '../components/NftCard';
 import { NftImage } from '../components/NftImage';
+import {
+  ScannerFilterSidebar,
+  type ScannerFilterState,
+} from '../components/ScannerFilterSidebar';
 
 interface ScannerPageProps {
   collections: CollectionSummary[];
@@ -61,6 +66,50 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const [selectedMarkets, setSelectedMarkets] = useState<string[]>([]);
   const [showMarketMenu, setShowMarketMenu] = useState(false);
   const [sort, setSort] = useState<SortOption>('discount_desc');
+
+  // Pro Collapsible Filter Sidebar (Desktop collapsible left rail + Mobile slide-over drawer)
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
+  const [traits, setTraits] = useState<ScannerTraitsResponse | null>(null);
+  const [traitsLoading, setTraitsLoading] = useState<boolean>(false);
+  const [proFilters, setProFilters] = useState<ScannerFilterState>({
+    onSaleOnly: true,
+    showLocked: true,
+    selectedMarkets: MARKET_OPTIONS.map((m) => m.key),
+    minPrice: '',
+    maxPrice: '',
+    niceNumberOnly: false,
+    monochromeOnly: false,
+    craftedOnly: false,
+    selectedModels: [],
+    selectedBackdrops: [],
+    selectedSymbols: [],
+  });
+
+  // Load real collection traits (models with PNGs, backdrops with radial hex, symbols with PNGs)
+  useEffect(() => {
+    let alive = true;
+    setTraitsLoading(true);
+    // Reset collection-specific model/symbol filters when switching collection
+    setProFilters((prev) => ({
+      ...prev,
+      selectedModels: [],
+      selectedSymbols: [],
+    }));
+    api
+      .getScannerTraits(collection)
+      .then((res) => {
+        if (alive) setTraits(res);
+      })
+      .catch(() => {
+        if (alive) setTraits(null);
+      })
+      .finally(() => {
+        if (alive) setTraitsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [collection]);
 
   const requestSeqRef = useRef(0);
   const loadingMoreRef = useRef(false);
@@ -120,10 +169,33 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     [collections, collection],
   );
 
-  const marketParam =
-    selectedMarkets.length > 0 && selectedMarkets.length < MARKET_OPTIONS.length
-      ? selectedMarkets.join(',')
-      : undefined;
+  const effectiveMarkets = useMemo(() => {
+    if (selectedMarkets.length > 0 && selectedMarkets.length < MARKET_OPTIONS.length) {
+      return selectedMarkets;
+    }
+    if (proFilters.selectedMarkets.length > 0 && proFilters.selectedMarkets.length < MARKET_OPTIONS.length) {
+      return proFilters.selectedMarkets;
+    }
+    return [];
+  }, [selectedMarkets, proFilters.selectedMarkets]);
+
+  const marketParam = effectiveMarkets.length > 0 ? effectiveMarkets.join(',') : undefined;
+  const modelParam = proFilters.selectedModels.length > 0 ? proFilters.selectedModels.join(',') : undefined;
+  const backdropParam = proFilters.selectedBackdrops.length > 0 ? proFilters.selectedBackdrops.join(',') : undefined;
+  const symbolParam = proFilters.selectedSymbols.length > 0 ? proFilters.selectedSymbols.join(',') : undefined;
+  const minPriceParam = proFilters.minPrice ? Number(proFilters.minPrice) : undefined;
+  const maxPriceParam = proFilters.maxPrice ? Number(proFilters.maxPrice) : undefined;
+
+  const activeProFiltersCount =
+    proFilters.selectedModels.length +
+    proFilters.selectedBackdrops.length +
+    proFilters.selectedSymbols.length +
+    (proFilters.minPrice ? 1 : 0) +
+    (proFilters.maxPrice ? 1 : 0) +
+    (proFilters.niceNumberOnly ? 1 : 0) +
+    (proFilters.monochromeOnly ? 1 : 0) +
+    (proFilters.craftedOnly ? 1 : 0) +
+    (!proFilters.showLocked ? 1 : 0);
 
   const fetchInitialListings = useCallback(async () => {
     const seq = ++requestSeqRef.current;
@@ -140,6 +212,15 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           collection: collection || undefined,
           market: marketParam,
           search: debouncedSearch || undefined,
+          model: modelParam,
+          backdrop: backdropParam,
+          symbol: symbolParam,
+          min_price: minPriceParam,
+          max_price: maxPriceParam,
+          nice_number_only: proFilters.niceNumberOnly || undefined,
+          monochrome_only: proFilters.monochromeOnly || undefined,
+          crafted_only: proFilters.craftedOnly || undefined,
+          show_locked: proFilters.showLocked,
           min_discount: -100,
           sort,
           limit: 50,
@@ -173,7 +254,22 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
         setLoading(false);
       }
     }
-  }, [collection, marketParam, debouncedSearch, sort, onNotify]);
+  }, [
+    collection,
+    marketParam,
+    debouncedSearch,
+    modelParam,
+    backdropParam,
+    symbolParam,
+    minPriceParam,
+    maxPriceParam,
+    proFilters.niceNumberOnly,
+    proFilters.monochromeOnly,
+    proFilters.craftedOnly,
+    proFilters.showLocked,
+    sort,
+    onNotify,
+  ]);
 
   const loadNextPage = useCallback(async () => {
     if (loading || loadingMoreRef.current || !hasMore) return;
@@ -539,35 +635,99 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           )}
         </div>
 
-        {/* Row 4: 50/50 Count + Vertical Divider + Light-Grey Sort Selector */}
-        <div className="grid grid-cols-2 items-center pt-2.5 border-t border-[#E2E8F0] divide-x divide-[#CBD5E1]">
-          <div className="pr-3 flex items-center justify-center">
-            <span className="text-xs font-extrabold text-[#0B1120] tabular-nums">
-              {selectedCollectionObj && selectedCollectionObj.listed_count > filteredItems.length && !debouncedSearch
-                ? `${filteredItems.length} / ${selectedCollectionObj.listed_count} лотів`
-                : `${filteredItems.length}${hasMore ? '+' : ''} лотів`}
-            </span>
-          </div>
+        {/* Row 4: Filter Sidebar Toggle + Count + Sort Selector */}
+        <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[#E2E8F0]">
+          <button
+            type="button"
+            onClick={() => {
+              haptic('light');
+              setSidebarOpen((prev) => !prev);
+            }}
+            className={`h-9 px-3 rounded-xl text-xs font-extrabold border inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 ${
+              sidebarOpen || activeProFiltersCount > 0
+                ? 'bg-[#0098EA] text-white border-[#0098EA]'
+                : 'bg-[#F4F7FB] hover:bg-[#E8F5FE] text-[#0B1120] border-[#E2E8F0]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Фільтри</span>
+            {activeProFiltersCount > 0 && (
+              <span
+                className={`px-1.5 py-0.2 rounded-md text-[10px] tabular-nums ${
+                  sidebarOpen || activeProFiltersCount > 0
+                    ? 'bg-white/25 text-white'
+                    : 'bg-[#E8F5FE] text-[#0077C8]'
+                }`}
+              >
+                {activeProFiltersCount}
+              </span>
+            )}
+          </button>
 
-          <div className="pl-3">
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as SortOption)}
-              className="h-9 w-full px-3 rounded-xl bg-[#F4F7FB] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] text-xs font-bold focus:outline-none focus:border-[#0098EA] cursor-pointer transition-colors"
-            >
-              <option value="discount_desc">Вигода</option>
-              <option value="visual_desc">Топ візуал</option>
-              <option value="profit_desc">Профіт TON</option>
-              <option value="price_asc">Дешевші</option>
-              <option value="newest">Нові</option>
-            </select>
-          </div>
+          <span className="text-xs font-extrabold text-[#0B1120] tabular-nums truncate">
+            {selectedCollectionObj && selectedCollectionObj.listed_count > filteredItems.length && !debouncedSearch && activeProFiltersCount === 0
+              ? `${filteredItems.length} / ${selectedCollectionObj.listed_count} лотів`
+              : `${filteredItems.length}${hasMore ? '+' : ''} лотів`}
+          </span>
+
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as SortOption)}
+            className="h-9 px-2.5 rounded-xl bg-[#F4F7FB] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] text-xs font-bold focus:outline-none focus:border-[#0098EA] cursor-pointer transition-colors shrink-0"
+          >
+            <option value="discount_desc">Вигода</option>
+            <option value="visual_desc">Топ візуал</option>
+            <option value="profit_desc">Профіт TON</option>
+            <option value="price_asc">Дешевші</option>
+            <option value="newest">Нові</option>
+          </select>
         </div>
       </section>
 
+      {/* Main Content Area: Optional Collapsible Left Filter Sidebar + Responsive NFT Grid */}
+      <div className="flex items-start gap-4">
+        <ScannerFilterSidebar
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          filters={proFilters}
+          onChangeFilters={(next) => {
+            setProFilters(next);
+            if (next.selectedMarkets.length < MARKET_OPTIONS.length) {
+              setSelectedMarkets(next.selectedMarkets);
+            } else {
+              setSelectedMarkets([]);
+            }
+          }}
+          onResetFilters={() => {
+            setProFilters({
+              onSaleOnly: true,
+              showLocked: true,
+              selectedMarkets: MARKET_OPTIONS.map((m) => m.key),
+              minPrice: '',
+              maxPrice: '',
+              niceNumberOnly: false,
+              monochromeOnly: false,
+              craftedOnly: false,
+              selectedModels: [],
+              selectedBackdrops: [],
+              selectedSymbols: [],
+            });
+            setSelectedMarkets([]);
+          }}
+          traits={traits}
+          traitsLoading={traitsLoading}
+          resultsCount={filteredItems.length}
+          hasCollectionSelected={Boolean(collection)}
+        />
+
+        <div className="flex-1 min-w-0 space-y-3">
       {/* Responsive Marketplace Grid (2 phone -> 3 sm -> 4 md -> 5 lg -> 6 xl) */}
       {loading ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+        <div
+          className={`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 ${
+            sidebarOpen ? 'lg:grid-cols-4 xl:grid-cols-5' : 'lg:grid-cols-5 xl:grid-cols-6'
+          } gap-3`}
+        >
           {Array.from({ length: 12 }).map((_, idx) => (
             <div
               key={idx}
@@ -601,7 +761,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+          <div
+            className={`grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 ${
+              sidebarOpen ? 'lg:grid-cols-4 xl:grid-cols-5' : 'lg:grid-cols-5 xl:grid-cols-6'
+            } gap-3`}
+          >
             {filteredItems.map((item) => (
               <NftCard
                 key={item.id}
@@ -638,6 +802,8 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           </div>
         </>
       )}
+        </div>
+      </div>
     </div>
   );
 };

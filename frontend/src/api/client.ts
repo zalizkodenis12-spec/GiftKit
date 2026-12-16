@@ -440,10 +440,16 @@ export const api = {
     collection?: string;
     market?: string;
     search?: string;
+    model?: string;
+    backdrop?: string;
+    symbol?: string;
     min_discount?: number;
     min_price?: number;
     max_price?: number;
     rare_combo_only?: boolean;
+    monochrome_only?: boolean;
+    crafted_only?: boolean;
+    show_locked?: boolean;
     visual_top_only?: boolean;
     nice_number_only?: boolean;
     sort?:
@@ -456,6 +462,24 @@ export const api = {
     limit?: number;
     page?: number;
   }) => request<ScannerListingsResponse>(`/scanner/listings${toQuery(params || {})}`),
+
+  getScannerTraits: (collection = '') =>
+    request<import('../types/api').ScannerTraitsResponse>(
+      `/scanner/traits${toQuery({ collection })}`,
+    ),
+
+  getMarketOverview: () =>
+    request<import('../types/api').MarketOverviewResponse>('/analytics/market-overview'),
+
+  getCollectionActivity: (shortName: string, timeframe = '7d', markets?: string) =>
+    request<import('../types/api').CollectionActivityResponse>(
+      `/analytics/collection/${encodeURIComponent(shortName)}/activity${toQuery({ timeframe, markets })}`,
+    ),
+
+  getCollectionCrafts: (shortName: string) =>
+    request<import('../types/api').CollectionCraftsResponse>(
+      `/analytics/collection/${encodeURIComponent(shortName)}/crafts`,
+    ),
 
   getScannerArbitrage: () => request<ScannerArbitrageResponse>('/scanner/arbitrage'),
 

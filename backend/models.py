@@ -81,6 +81,9 @@ class AnalyzedListing(BaseModel):
     market_prices: list[MarketPricePoint] = Field(default_factory=list)
     recent_sales: list[SaleRecord] = Field(default_factory=list)
     is_live: bool = True
+    locked_until: str | None = None
+    is_crafted: bool = False
+    craft_tier: str | None = None
 
 
 class CollectionSummary(BaseModel):
@@ -245,6 +248,9 @@ class SettingsUpdate(BaseModel):
     portals_init_data: str | None = None
     mrkt_init_data: str | None = None
     tonnel_init_data: str | None = None
+    giftsniper_api_key: str | None = None
+    mistake_sniper_enabled: bool | None = None
+    mistake_ton_ranges: str | None = None
     gemini_api_key: str | None = None
     openai_api_key: str | None = None
 

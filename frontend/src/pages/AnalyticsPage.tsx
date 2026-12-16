@@ -14,8 +14,11 @@ import {
 import { api } from '../api/client';
 import type {
   AnalyzedListing,
+  CollectionActivityResponse,
   CollectionChartResponse,
+  CollectionCraftsResponse,
   CollectionSummary,
+  MarketOverviewResponse,
   TrendingBackdrop,
   WhaleEvent,
   XRayResponse,
@@ -30,6 +33,9 @@ import {
 import { PriceChart } from '../components/PriceChart';
 import { NftImage } from '../components/NftImage';
 import { NftCard } from '../components/NftCard';
+import { MarketOverviewPanel } from '../components/MarketOverviewPanel';
+import { CollectionActivityPanel } from '../components/CollectionActivityPanel';
+import { CollectionCraftPanel } from '../components/CollectionCraftPanel';
 
 interface AnalyticsPageProps {
   collections: CollectionSummary[];
@@ -47,7 +53,7 @@ type SortKey =
   | 'liquidity_desc'
   | 'spread_desc';
 
-type AnalyticsSubTab = 'charts' | 'trends' | 'rating' | 'whales';
+type AnalyticsSubTab = 'market' | 'charts' | 'crafts' | 'trends' | 'rating' | 'whales';
 
 const QUICK_XRAY_CHIPS = [
   'Eternal Rose #18718',
@@ -84,7 +90,79 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortKey>('volume_desc');
   const [collections, setCollections] = useState<CollectionSummary[]>(initialCollections);
-  const [subTab, setSubTab] = useState<AnalyticsSubTab>('charts');
+  const [subTab, setSubTab] = useState<AnalyticsSubTab>('market');
+
+  // Global Market Overview + Interactive Market Highlight Filter (Selected = Blue, Others = Grey)
+  const [selectedAnalyticsMarkets, setSelectedAnalyticsMarkets] = useState<string[]>([]);
+  const [marketOverview, setMarketOverview] = useState<MarketOverviewResponse | null>(null);
+  const [marketOverviewLoading, setMarketOverviewLoading] = useState<boolean>(true);
+  const [collectionActivity, setCollectionActivity] = useState<CollectionActivityResponse | null>(null);
+  const [activityLoading, setActivityLoading] = useState<boolean>(false);
+  const [collectionCrafts, setCollectionCrafts] = useState<CollectionCraftsResponse | null>(null);
+  const [craftsLoading, setCraftsLoading] = useState<boolean>(false);
+
+  const toggleAnalyticsMarket = (mkt: string) => {
+    setSelectedAnalyticsMarkets((prev) =>
+      prev.includes(mkt) ? prev.filter((x) => x !== mkt) : [...prev, mkt],
+    );
+  };
+
+  useEffect(() => {
+    let alive = true;
+    setMarketOverviewLoading(true);
+    api
+      .getMarketOverview()
+      .then((res) => {
+        if (alive) setMarketOverview(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setMarketOverviewLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedShortName) return;
+    let alive = true;
+    const mktsParam =
+      selectedAnalyticsMarkets.length > 0 && selectedAnalyticsMarkets.length < 5
+        ? selectedAnalyticsMarkets.join(',')
+        : undefined;
+    setActivityLoading(true);
+    api
+      .getCollectionActivity(selectedShortName, timeframe, mktsParam)
+      .then((res) => {
+        if (alive) setCollectionActivity(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setActivityLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [selectedShortName, timeframe, selectedAnalyticsMarkets]);
+
+  useEffect(() => {
+    if (!selectedShortName || subTab !== 'crafts') return;
+    let alive = true;
+    setCraftsLoading(true);
+    api
+      .getCollectionCrafts(selectedShortName)
+      .then((res) => {
+        if (alive) setCollectionCrafts(res);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (alive) setCraftsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [selectedShortName, subTab]);
 
   // Whales
   const [whales, setWhales] = useState<WhaleEvent[]>([]);
@@ -371,16 +449,18 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
           )}
         </section>
 
-        {/* Sub-navigation inside Analytics (4 clean tabs) */}
+        {/* Sub-navigation inside Analytics (6 clean tabs) */}
         <section className="lg:col-span-5 ton-card rounded-2xl p-2 flex flex-col justify-center">
           <p className="hidden lg:block text-[10.5px] font-bold text-[#64748B] px-2 mb-1.5">
             Розділи аналітики ринку
           </p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5">
             {(
               [
-                ['charts', 'Графік', Activity],
-                ['trends', 'Тренди 24г', Flame],
+                ['market', 'Ринок', Flame],
+                ['charts', 'Активність', Activity],
+                ['crafts', 'Крафти', Sparkles],
+                ['trends', 'Тренди 24г', Eye],
                 ['rating', `Усі (${collections.length || 124})`, Layers],
                 ['whales', `Кити (${whales.length})`, Waves],
               ] as const
@@ -394,7 +474,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                     haptic('light');
                     setSubTab(k);
                   }}
-                  className={`py-2.5 px-2 rounded-xl text-[11.5px] font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`py-2 px-2 rounded-xl text-[11px] font-extrabold transition-all flex items-center justify-center gap-1 cursor-pointer ${
                     active
                       ? 'ton-btn-primary text-white'
                       : 'bg-[#F8FAFC] text-[#0B1120] border border-[#E2E8F0] hover:border-[#BAE3FC] hover:bg-[#E8F5FE]/60'
@@ -409,8 +489,37 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
         </section>
       </div>
 
-      {/* TAB 1: CHARTS & HEATMAP (2-Column Desktop Dashboard) */}
+      {/* TAB 0: GLOBAL MARKET OVERVIEW + INTERACTIVE MARKET FILTER */}
+      {subTab === 'market' && (
+        <MarketOverviewPanel
+          data={marketOverview}
+          loading={marketOverviewLoading}
+          selectedMarkets={selectedAnalyticsMarkets}
+          onToggleMarket={toggleAnalyticsMarket}
+          onResetMarkets={() => setSelectedAnalyticsMarkets([])}
+        />
+      )}
+
+      {/* TAB 1: CHARTS, SALES SCATTER PLOT & LIVE ACTIVITY */}
       {subTab === 'charts' && (
+        <div className="space-y-4">
+          {/* Collection Activity, Sales Scatter Plot & Live Sales/Listings Feed */}
+          <CollectionActivityPanel
+            data={collectionActivity}
+            loading={activityLoading}
+            timeframe={timeframe}
+            onChangeTimeframe={setTimeframe}
+            selectedMarkets={selectedAnalyticsMarkets}
+            onInspectGift={async (sn, num) => {
+              try {
+                const res = await api.runXRay(`${sn}-${num}`);
+                if (res?.item) onXRayResult(res);
+              } catch {
+                onNotify('Не вдалося відкрити NFT', `${sn} #${num}`, 'warning');
+              }
+            }}
+          />
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* Left Column: Chart + Trait Floors + Orderbook */}
           <section className="lg:col-span-7 ton-card rounded-2xl p-3.5 sm:p-4 space-y-3">
@@ -836,6 +945,33 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
               </section>
             )}
           </div>
+        </div>
+        </div>
+      )}
+
+      {/* TAB 1.5: CRAFT STATISTICS & CRAFTED MODELS */}
+      {subTab === 'crafts' && (
+        <div className="space-y-3">
+          <div className="ton-card rounded-2xl p-3 flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold text-[#0B1120] shrink-0">Колекція:</span>
+            <select
+              value={selectedShortName}
+              onChange={(e) => setSelectedShortName(e.target.value)}
+              className="flex-1 max-w-sm h-9 px-2.5 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] text-xs font-extrabold text-[#0B1120] focus:outline-none focus:border-[#0098EA]"
+            >
+              {collections.map((c) => (
+                <option key={c.short_name} value={c.short_name}>
+                  {c.name} ({formatTon(c.floor_price)} TON)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <CollectionCraftPanel
+            data={collectionCrafts}
+            loading={craftsLoading}
+            onInspectModel={handleInspectModel}
+          />
         </div>
       )}
 
