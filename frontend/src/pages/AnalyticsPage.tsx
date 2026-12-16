@@ -2,13 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
-  Eye,
   Flame,
   Layers,
   Palette,
   Search,
   Sparkles,
-  Waves,
   X,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -20,19 +18,16 @@ import type {
   CollectionSummary,
   MarketOverviewResponse,
   TrendingBackdrop,
-  WhaleEvent,
   XRayResponse,
 } from '../types/api';
 import {
   formatPercent,
-  formatTimeAgo,
   formatTon,
   getLiquidityColor,
   haptic,
 } from '../utils/format';
 import { PriceChart } from '../components/PriceChart';
 import { NftImage } from '../components/NftImage';
-import { NftCard } from '../components/NftCard';
 import { MarketOverviewPanel } from '../components/MarketOverviewPanel';
 import { CollectionActivityPanel } from '../components/CollectionActivityPanel';
 import { CollectionCraftPanel } from '../components/CollectionCraftPanel';
@@ -53,7 +48,7 @@ type SortKey =
   | 'liquidity_desc'
   | 'spread_desc';
 
-type AnalyticsSubTab = 'market' | 'charts' | 'crafts' | 'trends' | 'rating' | 'whales';
+type AnalyticsSubTab = 'market' | 'charts' | 'crafts' | 'rating';
 
 const QUICK_XRAY_CHIPS = [
   'Eternal Rose #18718',
@@ -64,7 +59,7 @@ const QUICK_XRAY_CHIPS = [
 
 export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
   collections: initialCollections,
-  tonUsd,
+  tonUsd: _tonUsd,
   focusXRayTrigger,
   onXRayResult,
   onSelectListing,
@@ -164,14 +159,22 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
     };
   }, [selectedShortName, subTab]);
 
-  // Whales
-  const [whales, setWhales] = useState<WhaleEvent[]>([]);
-
-  // 24h Trends & Visual Top Picks
+  // Backdrops catalog (80 official backdrops)
   const [selectedBackdropCol, setSelectedBackdropCol] = useState<string>('');
   const [trendingBackdrops, setTrendingBackdrops] = useState<TrendingBackdrop[]>([]);
-  const [topVisualFinds, setTopVisualFinds] = useState<AnalyzedListing[]>([]);
-  const [trendsLoading, setTrendsLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .getTrends(selectedBackdropCol || undefined)
+      .then((res) => {
+        if (alive && res) setTrendingBackdrops(res.trending_backdrops || []);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [selectedBackdropCol]);
 
   useEffect(() => {
     if (focusXRayTrigger > 0) {
@@ -186,15 +189,11 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
     }
   }, [initialCollections, selectedShortName]);
 
-  const fetchCollectionsAndWhales = useCallback(async () => {
+  const fetchCollections = useCallback(async () => {
     try {
-      const [colRes, whaleRes] = await Promise.all([
-        api.getCollections({ search: search || undefined, sort, limit: 250 }),
-        api.getWhales().catch(() => ({ events: [] })),
-      ]);
+      const colRes = await api.getCollections({ search: search || undefined, sort, limit: 250 });
       const cols = colRes.collections || [];
       setCollections(cols);
-      setWhales(whaleRes.events || []);
 
       if (cols.length > 0 && !cols.some((c) => c.short_name === selectedShortName) && !search) {
         setSelectedShortName(cols[0].short_name);
@@ -204,39 +203,9 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
     }
   }, [search, sort, selectedShortName]);
 
-  const fetchTrends = useCallback(async (colFilter?: string) => {
-    setTrendsLoading(true);
-    try {
-      const trendsRes = await api.getTrends(colFilter || undefined).catch(() => null);
-      if (trendsRes) {
-        setTrendingBackdrops(trendsRes.trending_backdrops || []);
-        const picks =
-          trendsRes.top_visual_picks ||
-          trendsRes.top_visual_finds ||
-          trendsRes.top_visual_listings ||
-          [];
-        if (picks.length > 0) {
-          setTopVisualFinds(picks);
-          return;
-        }
-      }
-      // Graceful fallback for top visual picks from scanner visual_desc
-      const visualRes = await api
-        .getScannerListings({ sort: 'visual_desc', visual_top_only: true, limit: 12 })
-        .catch(() => ({ items: [] }));
-      setTopVisualFinds(visualRes.items || []);
-    } finally {
-      setTrendsLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    fetchCollectionsAndWhales();
-  }, [fetchCollectionsAndWhales]);
-
-  useEffect(() => {
-    fetchTrends(selectedBackdropCol);
-  }, [fetchTrends, selectedBackdropCol]);
+    fetchCollections();
+  }, [fetchCollections]);
 
   useEffect(() => {
     if (!selectedShortName) return;
@@ -454,15 +423,13 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
           <p className="hidden lg:block text-[10.5px] font-bold text-[#64748B] px-2 mb-1.5">
             Розділи аналітики ринку
           </p>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
             {(
               [
                 ['market', 'Ринок', Flame],
                 ['charts', 'Активність', Activity],
                 ['crafts', 'Крафти', Sparkles],
-                ['trends', 'Тренди 24г', Eye],
-                ['rating', `Усі (${collections.length || 124})`, Layers],
-                ['whales', `Кити (${whales.length})`, Waves],
+                ['rating', `Колекції (${collections.length || 124})`, Layers],
               ] as const
             ).map(([k, label, Icon]) => {
               const active = subTab === k;
@@ -908,42 +875,6 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
               </div>
             </section>
 
-            {/* Quick Whale Signals Preview on Desktop */}
-            {whales.length > 0 && (
-              <section className="hidden lg:block ton-card rounded-2xl p-4">
-                <div className="flex items-center justify-between mb-2.5">
-                  <h3 className="font-display text-[13px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
-                    <Waves className="w-4 h-4 text-[#0098EA]" />
-                    Останні угоди Китів
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setSubTab('whales')}
-                    className="text-[11px] font-bold text-[#0077C8] hover:text-[#0098EA] cursor-pointer"
-                  >
-                    Всі ({whales.length}) →
-                  </button>
-                </div>
-                <div className="space-y-1.5">
-                  {whales.slice(0, 3).map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-bold text-[#0B1120] truncate">
-                          {ev.collection_name} · {ev.count} шт
-                        </p>
-                        <p className="text-[10.5px] text-[#64748B] truncate">{ev.signal}</p>
-                      </div>
-                      <span className="font-extrabold text-[#0077C8] tabular-nums shrink-0">
-                        {formatTon(ev.total_ton, 1)} TON
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
           </div>
         </div>
         </div>
@@ -972,147 +903,6 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
             loading={craftsLoading}
             onInspectModel={handleInspectModel}
           />
-        </div>
-      )}
-
-      {/* TAB 2: 24H TRENDS & TOP VISUAL FINDS */}
-      {subTab === 'trends' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-          {/* Left: Фони (All 80 Backdrops + Collection Filter + Real Gradients) */}
-          <section className="lg:col-span-5 ton-card rounded-2xl p-3.5 sm:p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-[14px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
-                <Palette className="w-4 h-4 text-[#0098EA]" />
-                Фони
-              </h2>
-              <select
-                value={selectedBackdropCol}
-                onChange={(e) => setSelectedBackdropCol(e.target.value)}
-                className="bg-[#F4F7FB] border border-[#E2E8F0] rounded-xl text-xs font-bold text-[#0B1120] h-8 px-2.5 max-w-[210px] focus:outline-none focus:border-[#0098EA]"
-              >
-                <option value="">Всі колекції (80 фонів)</option>
-                {collections.map((c) => (
-                  <option key={c.short_name} value={c.short_name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {trendsLoading ? (
-              <div className="space-y-2">
-                {[1, 2, 3, 4].map((i) => (
-                  <div
-                    key={i}
-                    className="h-16 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] animate-pulse"
-                  />
-                ))}
-              </div>
-            ) : trendingBackdrops.length === 0 ? (
-              <div className="rounded-xl p-5 bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs text-[#64748B]">
-                Збираємо статистику по фонах...
-              </div>
-            ) : (
-              <div className="max-h-[340px] overflow-y-auto pr-1 space-y-2">
-                {trendingBackdrops.map((tb, idx) => {
-                  const name = tb.name || tb.backdrop || 'Backdrop';
-                  const swatchBg =
-                    tb.center_hex && tb.edge_hex
-                      ? `radial-gradient(circle, ${tb.center_hex} 0%, ${tb.edge_hex} 100%)`
-                      : tb.swatch_hex || tb.color_hex || tb.hex || '#0098EA';
-                  const colCount = tb.collections_count ?? tb.collection_count ?? 124;
-
-                  return (
-                    <div
-                      key={`${name}-${idx}`}
-                      className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] hover:border-[#BAE3FC] transition-colors flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-white border border-[#E2E8F0] flex items-center justify-center shrink-0">
-                          <span
-                            className="w-5 h-5 rounded-full border border-[#0B1120]/20 shadow-2xs"
-                            style={{ background: swatchBg }}
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[13px] font-extrabold text-[#0B1120] truncate">
-                            {name}
-                          </p>
-                          <p className="text-[10.5px] text-[#64748B] tabular-nums">
-                            {typeof tb.rarity_percent === 'number'
-                              ? `Рідкість ${tb.rarity_percent.toFixed(1)}%`
-                              : `${colCount} колекцій`}
-                            {typeof tb.supply === 'number' ? ` · ${tb.supply} шт` : ''}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0 tabular-nums space-y-0.5">
-                        {typeof tb.floor_price === 'number' && tb.floor_price > 0 && (
-                          <p className="text-[13px] font-extrabold text-[#0B1120]">
-                            {formatTon(tb.floor_price)} TON
-                          </p>
-                        )}
-                        <p className="text-[11.5px] font-extrabold text-[#0077C8]">
-                          +{tb.avg_premium_percent.toFixed(1)}% до флора
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          {/* Right: Top Visual Finds (8+/10 near/below floor) */}
-          <section className="lg:col-span-7 ton-card rounded-2xl p-3.5 sm:p-4 space-y-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="font-display text-[14px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
-                  <Eye className="w-4 h-4 text-[#0098EA]" />
-                  Топ візуальні знахідки (8+/10 нижче/біля флора)
-                </h2>
-                <p className="text-[11px] text-[#64748B] mt-0.5">
-                  Монохром, сильний контраст, трендові фони та красиві номери — натисніть для X-Ray
-                </p>
-              </div>
-              <span className="px-2 py-0.5 rounded-full bg-[#E8F5FE] text-[#0077C8] border border-[#BAE3FC] text-[10px] font-extrabold tabular-nums shrink-0">
-                {topVisualFinds.length} NFT
-              </span>
-            </div>
-
-            {trendsLoading ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {[1, 2, 3, 4, 5, 6].map((i) => (
-                  <div
-                    key={i}
-                    className="rounded-2xl overflow-hidden border border-[#E2E8F0] animate-pulse"
-                  >
-                    <div className="aspect-square bg-[#E8F5FE]" />
-                    <div className="p-2.5 space-y-2 bg-white">
-                      <div className="h-3 bg-[#E2E8F0] rounded w-3/4" />
-                      <div className="h-4 bg-[#E8F5FE] rounded w-1/2" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : topVisualFinds.length === 0 ? (
-              <div className="rounded-xl p-6 bg-[#F8FAFC] border border-[#E2E8F0] text-center text-xs text-[#64748B]">
-                Наразі скануємо візуальну естетику свіжих лотів. Перевірте через кілька секунд.
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {topVisualFinds.slice(0, 9).map((item) => (
-                  <NftCard
-                    key={item.id}
-                    item={item}
-                    tonUsd={tonUsd}
-                    onSelect={onSelectListing}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
         </div>
       )}
 
@@ -1217,84 +1007,6 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
               );
             })}
           </div>
-        </section>
-      )}
-
-      {/* TAB 4: WHALE ACTIVITY FEED */}
-      {subTab === 'whales' && (
-        <section className="ton-card rounded-2xl p-3.5 sm:p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-display text-[14px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
-              <Waves className="w-4 h-4 text-[#0098EA]" />
-              Активність Китів (Smart Money)
-            </h2>
-            <span className="text-[10.5px] font-bold text-[#0077C8] bg-[#E8F5FE] border border-[#BAE3FC] px-2.5 py-0.5 rounded-full">
-              LIVE
-            </span>
-          </div>
-
-          {whales.length === 0 ? (
-            <p className="text-xs text-[#64748B] text-center py-6">
-              Очікуємо великі транзакції китів...
-            </p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              {whales.slice(0, 12).map((ev) => {
-                const badgeStyle =
-                  ev.action === 'SWEEP'
-                    ? 'bg-[#E8F5FE] text-[#0077C8] border-[#BAE3FC]'
-                    : ev.action === 'RARE_BUY'
-                      ? 'bg-[#0098EA] text-white border-[#0098EA]'
-                      : 'bg-[#F1F5F9] text-[#334155] border-[#CBD5E1]';
-                const actionLabel =
-                  ev.action === 'SWEEP'
-                    ? 'ВИКУП ФЛОРА'
-                    : ev.action === 'RARE_BUY'
-                      ? 'РІДКІСНА ПОКУПКА'
-                      : 'ЛІСТИНГ';
-
-                return (
-                  <div
-                    key={ev.id}
-                    className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center gap-3"
-                  >
-                    <div className="w-11 h-11 rounded-xl overflow-hidden bg-white border border-[#E2E8F0] shrink-0">
-                      <NftImage
-                        src={ev.photo_url}
-                        alt={ev.collection_name}
-                        collectionName={ev.collection_name}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold border ${badgeStyle}`}
-                        >
-                          {actionLabel}
-                        </span>
-                        <span className="text-[11px] font-bold text-[#0B1120] truncate">
-                          {ev.wallet_label || ev.wallet}
-                        </span>
-                      </div>
-                      <p className="text-[11.5px] font-semibold text-[#334155] mt-0.5 truncate">
-                        {ev.collection_name} · {ev.count} шт ·{' '}
-                        <span className="text-[#0077C8]">{ev.signal}</span>
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0 tabular-nums">
-                      <p className="text-[13px] font-extrabold text-[#0B1120]">
-                        {formatTon(ev.total_ton, 1)} TON
-                      </p>
-                      <p className="text-[10px] text-[#64748B]">
-                        {formatTimeAgo(ev.timestamp)}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </section>
       )}
     </div>

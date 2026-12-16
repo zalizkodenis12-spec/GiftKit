@@ -24,6 +24,7 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
   const [showSalesFeed, setShowSalesFeed] = useState(true);
   const [showListingsFeed, setShowListingsFeed] = useState(false);
   const [hoveredDot, setHoveredDot] = useState<number | null>(null);
+  const [hoveredFloorIdx, setHoveredFloorIdx] = useState<number | null>(null);
 
   const isFiltered = selectedMarkets.length > 0 && selectedMarkets.length < 5;
 
@@ -57,7 +58,7 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
 
     // Build 18-bucket floor trend line & volume histogram
     const buckets = 18;
-    const bucketFloorPts: Array<{ x: number; y: number }> = [];
+    const bucketFloorPts: Array<{ x: number; y: number; price: number; count: number }> = [];
     const volBars: Array<{ x: number; h: number; count: number }> = [];
     const span = Math.max(1, maxTs - minTs);
     let maxCount = 1;
@@ -77,7 +78,7 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
       const bx = padX + ((b + 0.5) / buckets) * (W - padX * 2);
       if (rb.minPrice !== null) lastKnownFloor = Math.min(rb.minPrice, maxP);
       const by = H - padY - ((lastKnownFloor - minP) / Math.max(0.01, maxP - minP)) * (H - padY * 2);
-      bucketFloorPts.push({ x: bx, y: by });
+      bucketFloorPts.push({ x: bx, y: by, price: lastKnownFloor, count: rb.count });
       volBars.push({ x: bx, h: (rb.count / maxCount) * 26, count: rb.count });
     });
 
@@ -87,7 +88,7 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
       y: H - padY - ((val - minP) / Math.max(0.01, maxP - minP)) * (H - padY * 2),
     }));
 
-    return { W, H, dots, floorPolyline, volBars, yTicks };
+    return { W, H, dots, bucketFloorPts, floorPolyline, volBars, yTicks };
   }, [salesPoints, isFiltered, selectedMarkets]);
 
   if (loading && !data) {
@@ -96,9 +97,13 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
   if (!data) return null;
 
   const col = data.collection;
-  const activeDot = hoveredDot !== null && scatterGeom ? scatterGeom.dots[hoveredDot] : null;
+  const activeDot = chartMode === 'sales' && hoveredDot !== null && scatterGeom ? scatterGeom.dots[hoveredDot] : null;
+  const activeFloorPt =
+    chartMode === 'floor' && hoveredFloorIdx !== null && scatterGeom
+      ? scatterGeom.bucketFloorPts[hoveredFloorIdx]
+      : null;
 
-  const feedRows = [
+  const rawFeedRows = [
     ...(showSalesFeed
       ? data.activity_sales.map((s) => ({
           kind: 'sale' as const,
@@ -123,8 +128,17 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
           photo_url: l.photo_url,
         }))
       : []),
-  ]
-    .sort((a, b) => b.ts - a.ts)
+  ].sort((a, b) => b.ts - a.ts);
+
+  // Deduplicate rows by kind + gift number + price + market
+  const seenFeedKeys = new Set<string>();
+  const feedRows = rawFeedRows
+    .filter((row) => {
+      const k = `${row.kind}:${row.n}:${row.price}:${row.market}`;
+      if (seenFeedKeys.has(k)) return false;
+      seenFeedKeys.add(k);
+      return true;
+    })
     .slice(0, 30);
 
   return (
@@ -217,6 +231,8 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
                   type="button"
                   onClick={() => {
                     haptic('light');
+                    setHoveredDot(null);
+                    setHoveredFloorIdx(null);
                     setChartMode(m);
                   }}
                   className={`px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
@@ -253,26 +269,47 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
             </div>
           </div>
 
-          {activeDot ? (
-            <div className="px-2.5 py-1.5 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-between text-[11px] font-bold text-[#0077C8] tabular-nums">
-              <span className="truncate">
-                #{activeDot.n} {activeDot.model || col.name} · {getMarketMeta(activeDot.market).label}
-              </span>
-              <span className="shrink-0 font-extrabold">
-                {formatTon(activeDot.price)} TON · {activeDot.time_ago}
-              </span>
-            </div>
-          ) : (
-            <p className="text-[11px] font-semibold text-[#64748B] tabular-nums">
-              Продажів за період: <strong className="text-[#0B1120]">{data.period_sales_count}</strong> на{' '}
-              <strong className="text-[#0098EA]">{formatTon(data.period_volume_ton, 0)} TON</strong>
-            </p>
-          )}
+          {/* Fixed-height info bar (h-9) so hovering NEVER shifts or twitches the chart! */}
+          <div className="h-9 px-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-2 text-[11px] tabular-nums overflow-hidden">
+            {activeDot ? (
+              <>
+                <span className="truncate font-extrabold text-[#0077C8]">
+                  #{activeDot.n} {activeDot.model || col.name} · {getMarketMeta(activeDot.market).label}
+                </span>
+                <span className="shrink-0 font-extrabold text-[#0098EA]">
+                  {formatTon(activeDot.price)} TON · {activeDot.time_ago}
+                </span>
+              </>
+            ) : activeFloorPt ? (
+              <>
+                <span className="truncate font-extrabold text-[#0077C8]">
+                  Флор періоду · {col.name}
+                </span>
+                <span className="shrink-0 font-extrabold text-[#0098EA]">
+                  {formatTon(activeFloorPt.price)} TON ({activeFloorPt.count} угод)
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="font-semibold text-[#64748B] truncate">
+                  {chartMode === 'sales' ? 'Наведіть на точку, щоб побачити продажу' : 'Динаміка флора колекції'}
+                </span>
+                <span className="shrink-0 font-semibold text-[#64748B]">
+                  <strong className="text-[#0B1120]">{data.period_sales_count}</strong> угод ·{' '}
+                  <strong className="text-[#0098EA]">{formatTon(data.period_volume_ton, 0)} TON</strong>
+                </span>
+              </>
+            )}
+          </div>
 
           {scatterGeom ? (
             <svg
               viewBox={`0 0 ${scatterGeom.W} ${scatterGeom.H}`}
               className="w-full h-44 sm:h-52 overflow-visible select-none"
+              onMouseLeave={() => {
+                setHoveredDot(null);
+                setHoveredFloorIdx(null);
+              }}
             >
               {/* Horizontal Grid + Y Labels */}
               {scatterGeom.yTicks.map((t, i) => (
@@ -309,32 +346,64 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
                 />
               ))}
 
-              {/* Floor Trend Polyline */}
-              <polyline
-                fill="none"
-                stroke="#0098EA"
-                strokeWidth="2"
-                strokeLinejoin="round"
-                points={scatterGeom.floorPolyline}
-              />
+              {/* Floor Trend Polyline — ONLY shown on the "Флор" tab (separate from "Продажі"!) */}
+              {chartMode === 'floor' && (
+                <>
+                  <polyline
+                    fill="none"
+                    stroke="#0098EA"
+                    strokeWidth="2.4"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    points={scatterGeom.floorPolyline}
+                  />
+                  {scatterGeom.bucketFloorPts.map((pt, bIdx) => (
+                    <g key={bIdx}>
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={hoveredFloorIdx === bIdx ? 5 : 3}
+                        fill={hoveredFloorIdx === bIdx ? '#0077C8' : '#0098EA'}
+                        stroke="#FFFFFF"
+                        strokeWidth={1.5}
+                      />
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={12}
+                        fill="transparent"
+                        className="cursor-pointer"
+                        onMouseEnter={() => setHoveredFloorIdx(bIdx)}
+                      />
+                    </g>
+                  ))}
+                </>
+              )}
 
-              {/* Individual Real Sale Dots */}
+              {/* Individual Real Sale Dots — ONLY shown on the "Продажі" tab (NO jagged line!) */}
               {chartMode === 'sales' &&
                 scatterGeom.dots.map((d) => (
-                  <circle
-                    key={`${d.n}-${d.ts}-${d.idx}`}
-                    cx={d.x}
-                    cy={d.y}
-                    r={hoveredDot === d.idx ? 5.5 : 3.2}
-                    fill={d.highlighted ? '#0098EA' : '#CBD5E1'}
-                    fillOpacity={d.highlighted ? 0.82 : 0.45}
-                    stroke={hoveredDot === d.idx ? '#0B1120' : '#FFFFFF'}
-                    strokeWidth={hoveredDot === d.idx ? 1.5 : 0.6}
-                    className="cursor-pointer transition-all"
-                    onMouseEnter={() => setHoveredDot(d.idx)}
-                    onMouseLeave={() => setHoveredDot(null)}
-                    onClick={() => d.n > 0 && onInspectGift(col.short_name, d.n)}
-                  />
+                  <g key={`${d.n}-${d.ts}-${d.idx}`}>
+                    <circle
+                      cx={d.x}
+                      cy={d.y}
+                      r={hoveredDot === d.idx ? 6 : 3.6}
+                      fill={d.highlighted ? '#0098EA' : '#CBD5E1'}
+                      fillOpacity={hoveredDot === d.idx ? 1 : d.highlighted ? 0.85 : 0.45}
+                      stroke={hoveredDot === d.idx ? '#0B1120' : '#FFFFFF'}
+                      strokeWidth={hoveredDot === d.idx ? 1.8 : 0.8}
+                      pointerEvents="none"
+                    />
+                    <circle
+                      cx={d.x}
+                      cy={d.y}
+                      r={10}
+                      fill="transparent"
+                      className="cursor-pointer"
+                      onMouseEnter={() => setHoveredDot(d.idx)}
+                      onClick={() => d.n > 0 && onInspectGift(col.short_name, d.n)}
+                    />
+                  </g>
                 ))}
             </svg>
           ) : (

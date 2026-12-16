@@ -70,8 +70,12 @@ class GiftSniperClient:
         api_key = runtime_config.giftsniper_api_key
         if not api_key:
             return None
+        if time.monotonic() < getattr(self, "_rate_limited_until", 0.0):
+            return None
 
         async with self._lock:
+            if time.monotonic() < getattr(self, "_rate_limited_until", 0.0):
+                return None
             now = time.monotonic()
             wait = self._min_interval - (now - self._last_req_ts)
             if wait > 0:
@@ -87,6 +91,8 @@ class GiftSniperClient:
                         self.last_live_ok = True
                         self.last_error = ""
                         return data
+                if resp.status_code == 429:
+                    self._rate_limited_until = time.monotonic() + 180.0
                 self.last_error = f"HTTP {resp.status_code}"
                 logger.debug(f"GiftSniper {path} returned HTTP {resp.status_code}")
             except Exception as exc:

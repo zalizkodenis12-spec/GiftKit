@@ -21,16 +21,30 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
 
   const s = data.summary;
   const maxDayBurned = Math.max(1, ...(data.by_day || []).map((d) => d.burned + d.crafted));
+  const hasDailyCraftLog = s.all.burned > 0 || (data.by_day && data.by_day.length > 0);
+
+  const tierBadgeClass = (tier: string) => {
+    const t = tier.toUpperCase();
+    if (t === 'LEGENDARY') return 'bg-[#0098EA] text-white';
+    if (t === 'EPIC') return 'bg-[#E8F5FE] text-[#0077C8] border border-[#BAE3FC]';
+    if (t === 'RARE') return 'bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1]';
+    return 'bg-[#F8FAFC] text-[#64748B] border border-[#E2E8F0]';
+  };
 
   return (
     <div className="space-y-3">
-      {/* Craft Statistics Table */}
+      {/* Craft Overview & KPI Summary */}
       <section className="ton-card rounded-2xl p-3.5 sm:p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-[14px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-[#0098EA]" />
-            Статистика крафтів · {data.collection_name}
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-[14px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-[#0098EA]" />
+              Крафти та рідкісні моделі · {data.collection_name}
+            </h3>
+            <p className="text-[11px] font-medium text-[#64748B] mt-0.5">
+              Крафтові та ультра-рідкісні моделі з мінімальним тиражем у колекції (дані Portals Live)
+            </p>
+          </div>
           {data.history_since && (
             <span className="text-[10px] font-semibold text-[#64748B]">
               Історія з {data.history_since}
@@ -38,74 +52,77 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
           )}
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs tabular-nums">
-            <thead>
-              <tr className="border-b border-[#E2E8F0] text-[#64748B] text-[10.5px]">
-                <th className="text-left py-2 font-bold">Показник</th>
-                <th className="text-right py-2 font-bold">Доба</th>
-                <th className="text-right py-2 font-bold">7 днів</th>
-                <th className="text-right py-2 font-bold">30 днів</th>
-                <th className="text-right py-2 font-bold">Всього</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F1F5F9]">
-              <tr>
-                <td className="py-2 font-bold text-[#0B1120]">Успішні</td>
-                <td className="py-2 text-right font-extrabold text-[#0098EA]">{s.day.success}</td>
-                <td className="py-2 text-right font-extrabold text-[#0098EA]">{s.week.success}</td>
-                <td className="py-2 text-right font-extrabold text-[#0098EA]">{s.month.success}</td>
-                <td className="py-2 text-right font-extrabold text-[#0B1120]">{s.all.success}</td>
-              </tr>
-              <tr>
-                <td className="py-2 font-bold text-[#334155]">Невдалі</td>
-                <td className="py-2 text-right font-bold text-[#64748B]">
-                  {s.day.failed !== null ? `≈ ${s.day.failed}` : '—'}
-                </td>
-                <td className="py-2 text-right font-bold text-[#64748B]">
-                  {s.week.failed !== null ? `≈ ${s.week.failed}` : '—'}
-                </td>
-                <td className="py-2 text-right font-bold text-[#64748B]">—</td>
-                <td className="py-2 text-right font-bold text-[#64748B]">—</td>
-              </tr>
-              <tr>
-                <td className="py-2 font-bold text-[#0B1120]">Згоріло подарунків</td>
-                <td className="py-2 text-right font-extrabold text-[#0B1120]">{s.day.burned}</td>
-                <td className="py-2 text-right font-extrabold text-[#0B1120]">{s.week.burned}</td>
-                <td className="py-2 text-right font-extrabold text-[#0B1120]">{s.month.burned}</td>
-                <td className="py-2 text-right font-extrabold text-[#0077C8]">{s.all.burned}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        {/* 3 Craft KPI Cards */}
+        {/* 3 Clean KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 tabular-nums">
+          <div className="rounded-xl p-3 bg-[#E8F5FE]/65 border border-[#BAE3FC]">
+            <p className="font-display text-[18px] font-extrabold text-[#0077C8]">
+              {data.tiers.legendary.toLocaleString('uk-UA')} шт
+            </p>
+            <p className="text-[10.5px] font-bold text-[#334155]">
+              LEGENDARY (до 5 шт на модель)
+            </p>
+          </div>
           <div className="rounded-xl p-3 bg-[#F8FAFC] border border-[#E2E8F0]">
             <p className="font-display text-[18px] font-extrabold text-[#0098EA]">
-              {data.success_rate_percent > 0 ? `≈ ${data.success_rate_percent}%` : '—'}
+              {data.tiers.epic.toLocaleString('uk-UA')} шт
             </p>
             <p className="text-[10.5px] font-semibold text-[#64748B]">
-              крафтів закінчуються успіхом
+              EPIC (до 25 шт на модель)
             </p>
           </div>
           <div className="rounded-xl p-3 bg-[#F8FAFC] border border-[#E2E8F0]">
             <p className="font-display text-[18px] font-extrabold text-[#0B1120]">
-              {data.single_gift_chance_percent > 0 ? `${data.single_gift_chance_percent}%` : '—'}
+              {data.tiers.rare.toLocaleString('uk-UA')} шт
             </p>
             <p className="text-[10.5px] font-semibold text-[#64748B]">
-              шанс одного подарунка в крафті
-            </p>
-          </div>
-          <div className="rounded-xl p-3 bg-[#E8F5FE]/65 border border-[#BAE3FC]">
-            <p className="font-display text-[18px] font-extrabold text-[#0077C8]">
-              {s.all.success.toLocaleString('uk-UA')}
-            </p>
-            <p className="text-[10px] font-bold text-[#334155]">
-              legendary {data.tiers.legendary} · epic {data.tiers.epic} · rare {data.tiers.rare}
+              RARE (до 80 шт на модель)
             </p>
           </div>
         </div>
+
+        {/* Bordered Craft Burn/Success Table (shown when burn/craft logs exist) */}
+        {hasDailyCraftLog && (
+          <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+            <table className="w-full text-xs tabular-nums border-collapse">
+              <thead>
+                <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] divide-x divide-[#E2E8F0] text-[#64748B] text-[10.5px]">
+                  <th className="text-left py-2.5 px-3 font-bold">Показник</th>
+                  <th className="text-right py-2.5 px-3 font-bold">Доба</th>
+                  <th className="text-right py-2.5 px-3 font-bold">7 днів</th>
+                  <th className="text-right py-2.5 px-3 font-bold">30 днів</th>
+                  <th className="text-right py-2.5 px-3 font-bold">Всього</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0]">
+                <tr className="divide-x divide-[#E2E8F0] bg-white">
+                  <td className="py-2.5 px-3 font-bold text-[#0B1120]">Успішні крафти</td>
+                  <td className="py-2.5 px-3 text-right font-extrabold text-[#0098EA]">{s.day.success}</td>
+                  <td className="py-2.5 px-3 text-right font-extrabold text-[#0098EA]">{s.week.success}</td>
+                  <td className="py-2.5 px-3 text-right font-extrabold text-[#0098EA]">{s.month.success}</td>
+                  <td className="py-2.5 px-3 text-right font-extrabold text-[#0B1120]">{s.all.success}</td>
+                </tr>
+                <tr className="divide-x divide-[#E2E8F0] bg-[#FAFCFF]">
+                  <td className="py-2.5 px-3 font-bold text-[#334155]">Невдалі спроби</td>
+                  <td className="py-2.5 px-3 text-right font-bold text-[#64748B]">
+                    {s.day.failed !== null ? `≈ ${s.day.failed}` : '—'}
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-bold text-[#64748B]">
+                    {s.week.failed !== null ? `≈ ${s.week.failed}` : '—'}
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-bold text-[#64748B]">—</td>
+                  <td className="py-2.5 px-3 text-right font-bold text-[#64748B]">—</td>
+                </tr>
+                <tr className="divide-x divide-[#E2E8F0] bg-white">
+                  <td className="py-2.5 px-3 font-bold text-[#0B1120]">Згоріло подарунків</td>
+                  <td className="py-2.5 px-3 text-right font-extrabold text-[#0B1120]">{s.day.burned}</td>
+                  <td className="py-2.5 px-3 text-right font-extrabold text-[#0B1120]">{s.week.burned}</td>
+                  <td className="py-2.5 px-3 text-right font-extrabold text-[#0B1120]">{s.month.burned}</td>
+                  <td className="py-2.5 px-3 text-right font-extrabold text-[#0077C8]">{s.all.burned}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       {/* Daily Craft History (Last 14 Days) */}
@@ -139,67 +156,96 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
         </section>
       )}
 
-      {/* Crafted / Rare Models Table */}
-      <section className="ton-card rounded-2xl p-3.5 sm:p-4 space-y-2.5">
-        <h3 className="font-display text-[13.5px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
-          <Layers className="w-4 h-4 text-[#0098EA]" />
-          Крафтові та рідкісні моделі ({data.crafted_models.length})
-        </h3>
+      {/* Crafted / Rare Models Bordered Table with Clear Column Dividers */}
+      <section className="ton-card rounded-2xl p-3.5 sm:p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-[13.5px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
+            <Layers className="w-4 h-4 text-[#0098EA]" />
+            Крафтові та рідкісні моделі ({data.crafted_models.length})
+          </h3>
+          <span className="text-[10.5px] font-semibold text-[#64748B]">
+            Натисніть на рядок для X-Ray
+          </span>
+        </div>
+
         {data.crafted_models.length === 0 ? (
-          <p className="text-xs text-[#64748B] text-center py-4">
+          <p className="text-xs text-[#64748B] text-center py-6">
             Для цієї колекції рідкісні моделі ще завантажуються.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs tabular-nums">
+          <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
+            <table className="w-full text-xs tabular-nums border-collapse">
               <thead>
-                <tr className="border-b border-[#E2E8F0] text-[#64748B] text-[10.5px]">
-                  <th className="text-left py-2 font-bold">Модель</th>
-                  <th className="text-right py-2 font-bold">Живих</th>
-                  <th className="text-right py-2 font-bold">Продаються</th>
-                  <th className="text-right py-2 font-bold">Остання продажа</th>
+                <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] divide-x divide-[#E2E8F0] text-[#64748B] text-[10.5px]">
+                  <th className="text-left py-2.5 px-3 font-bold">Модель</th>
+                  <th className="text-center py-2.5 px-3 font-bold w-24">Рідкість</th>
+                  <th className="text-right py-2.5 px-3 font-bold w-24">Живих</th>
+                  <th className="text-right py-2.5 px-3 font-bold w-36">Флор / Продаж</th>
+                  <th className="text-right py-2.5 px-3 font-bold w-36">Остання продажа</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F1F5F9]">
-                {data.crafted_models.map((m) => (
+              <tbody className="divide-y divide-[#E2E8F0]">
+                {data.crafted_models.map((m, idx) => (
                   <tr
                     key={m.name}
                     onClick={() => {
                       haptic('light');
                       onInspectModel(data.short_name, m.name);
                     }}
-                    className="hover:bg-[#E8F5FE]/50 cursor-pointer transition-colors"
+                    className={`divide-x divide-[#E2E8F0] hover:bg-[#E8F5FE]/60 cursor-pointer transition-colors ${
+                      idx % 2 === 1 ? 'bg-[#FAFCFF]' : 'bg-white'
+                    }`}
                   >
-                    <td className="py-2 pr-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <img
                           src={m.photo_url}
                           alt={m.name}
                           loading="lazy"
-                          className="w-8 h-8 rounded-lg object-contain bg-white border border-[#E2E8F0] p-0.5 shrink-0"
+                          className="w-9 h-9 rounded-lg object-contain bg-white border border-[#E2E8F0] p-0.5 shrink-0"
                         />
-                        <div className="min-w-0">
-                          <span className="font-extrabold text-[#0B1120] truncate block">
-                            {m.name}
-                          </span>
-                          <span className="inline-block px-1.5 py-0.2 rounded bg-[#E8F5FE] text-[#0077C8] text-[9px] font-extrabold">
-                            {m.tier} · {m.rarity_percent}%
-                          </span>
-                        </div>
+                        <span className="font-extrabold text-[#0B1120] truncate">
+                          {m.name}
+                        </span>
                       </div>
                     </td>
-                    <td className="py-2 text-right font-bold text-[#0B1120]">{m.alive}</td>
-                    <td className="py-2 text-right font-extrabold text-[#0098EA]">
-                      {m.min_price ? `${m.on_sale_count} · від ${formatTon(m.min_price, 1)} TON` : 'немає'}
+                    <td className="py-2.5 px-3 text-center">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded-md text-[9.5px] font-extrabold ${tierBadgeClass(
+                          m.tier,
+                        )}`}
+                      >
+                        {m.tier}
+                      </span>
+                      <span className="block text-[10px] font-semibold text-[#64748B] mt-0.5">
+                        {m.rarity_percent > 0 ? `${m.rarity_percent}%` : '—'}
+                      </span>
                     </td>
-                    <td className="py-2 text-right font-bold text-[#334155]">
+                    <td className="py-2.5 px-3 text-right font-extrabold text-[#0B1120]">
+                      {m.alive.toLocaleString('uk-UA')} шт
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-extrabold text-[#0098EA]">
+                      {m.min_price ? (
+                        <>
+                          <span>від {formatTon(m.min_price, 1)} TON</span>
+                          {m.on_sale_count > 0 && (
+                            <span className="block text-[10px] font-semibold text-[#64748B]">
+                              {m.on_sale_count} на маркеті
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-[#94A3B8] font-semibold">немає в продажі</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-bold text-[#334155]">
                       {m.last_sale_price ? (
                         <span>
-                          {formatTon(m.last_sale_price, 1)} TON{' '}
-                          <span className="text-[10px] text-[#64748B]">· {m.last_sale_ago}</span>
+                          {formatTon(m.last_sale_price, 1)} TON
+                          <span className="block text-[10px] text-[#64748B]">{m.last_sale_ago}</span>
                         </span>
                       ) : (
-                        '—'
+                        <span className="text-[#94A3B8]">—</span>
                       )}
                     </td>
                   </tr>
