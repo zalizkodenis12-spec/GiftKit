@@ -1088,7 +1088,7 @@ class AnalyticsEngine:
 
                     # Canonicalize explicit model/backdrop/symbol filters against Portals collection traits
                     col_trait_book: dict[str, list[dict[str, Any]]] = {}
-                    if clean_collection_eff and has_explicit_traits:
+                    if clean_collection_eff and (has_explicit_traits or crafted_only):
                         fmap_init = await portals_client.get_collection_filters([clean_collection_eff])
                         col_trait_book = fmap_init.get(clean_collection_eff) or {}
 
@@ -1113,6 +1113,26 @@ class AnalyticsEngine:
                         if not external_search:
                             external_search = (filter_symbols or symbol or "").split(",")[0].strip()
 
+                    # For crafted_only with a selected collection and no explicit model filter, target its rarest/crafted models
+                    if crafted_only and not filter_models and col_trait_book.get("models"):
+                        rare_craft_models = [
+                            str(m.get("name") or "").strip()
+                            for m in sorted(
+                                col_trait_book.get("models") or [],
+                                key=lambda x: (
+                                    to_int(x.get("supply"), 999999) if to_int(x.get("supply"), 0) > 0 else 999999,
+                                    to_float(x.get("rarity_percent") or x.get("rarity_per_mille"), 5.0),
+                                ),
+                            )
+                            if (
+                                (0 < to_int(m.get("supply"), 0) <= 35)
+                                or (0 < to_float(m.get("rarity_percent") if m.get("rarity_percent") is not None else m.get("rarity_per_mille"), 99.0) <= 0.6)
+                            )
+                            and to_float(m.get("floor_price"), 0.0) > 0
+                        ][:4]
+                        if rare_craft_models:
+                            filter_models = ",".join(rare_craft_models)
+
                     has_any_trait_filter = bool(filter_models or filter_backdrops or filter_symbols)
                     merged_raw: list[dict[str, Any]] = []
                     portals_total = 0
@@ -1126,8 +1146,14 @@ class AnalyticsEngine:
                     else:
                         portals_sort = "listed_at_desc"
 
-                    # For exact #number searches, fetch a wider window so #60 is never missed behind #160/#600
-                    portals_fetch_limit = max(batch_limit, 50) if target_number is not None else batch_limit
+                    # Fetch a wider window for #number, monochrome_only, nice_number_only, or crafted_only so results aren't empty
+                    needs_wide_pool = bool(
+                        target_number is not None
+                        or monochrome_only
+                        or nice_number_only
+                        or crafted_only
+                    )
+                    portals_fetch_limit = max(batch_limit, 80) if needs_wide_pool else batch_limit
 
                     if only_external:
                         ext_has_more = False
@@ -1178,19 +1204,125 @@ class AnalyticsEngine:
                         total_available = eff_offset + len(merged_raw) + (batch_limit if ext_has_more else 0)
                     else:
                         # Primary full-catalog paginated query on Portals
-                        merged_raw, portals_total = await portals_client.search_nfts_with_total(
-                            limit=portals_fetch_limit,
-                            offset=eff_offset,
-                            sort=portals_sort,
-                            collection_ids=col_id_param,
-                            search=portals_text_search,
-                            filter_by_models=filter_models,
-                            filter_by_backdrops=filter_backdrops,
-                            filter_by_symbols=filter_symbols,
-                            min_price=min_price,
-                            max_price=max_price,
-                            force_refresh=force_refresh,
-                        )
+                        # Portals API ignores earlier values in comma-separated filter_by_* params,
+                        # so when user picks 2+ models/backdrops/symbols, fan out per value (up to 4) and interleave!
+                        bg_vals = [x.strip() for x in (filter_backdrops or "").split(",") if x.strip()]
+                        mod_vals = [x.strip() for x in (filter_models or "").split(",") if x.strip()]
+                        sym_vals = [x.strip() for x in (filter_symbols or "").split(",") if x.strip()]
+
+                        if len(bg_vals) > 1 or len(mod_vals) > 1 or len(sym_vals) > 1:
+                            # Fan out across whichever multi-select dimension has multiple values (up to 4)
+                            if len(bg_vals) > 1:
+                                targets = bg_vals[:4]
+                                per_lim = max(12, portals_fetch_limit // len(targets))
+                                sub_results = await asyncio.gather(
+                                    *[
+                                        portals_client.search_nfts_with_total(
+                                            limit=per_lim,
+                                            offset=eff_offset // len(targets),
+                                            sort=portals_sort,
+                                            collection_ids=col_id_param,
+                                            search=portals_text_search,
+                                            filter_by_models=mod_vals[0] if mod_vals else None,
+                                            filter_by_backdrops=bg_v,
+                                            filter_by_symbols=sym_vals[0] if sym_vals else None,
+                                            min_price=min_price,
+                                            max_price=max_price,
+                                            force_refresh=force_refresh,
+                                        )
+                                        for bg_v in targets
+                                    ]
+                                )
+                            elif len(mod_vals) > 1:
+                                targets = mod_vals[:4]
+                                per_lim = max(12, portals_fetch_limit // len(targets))
+                                sub_results = await asyncio.gather(
+                                    *[
+                                        portals_client.search_nfts_with_total(
+                                            limit=per_lim,
+                                            offset=eff_offset // len(targets),
+                                            sort=portals_sort,
+                                            collection_ids=col_id_param,
+                                            search=portals_text_search,
+                                            filter_by_models=m_v,
+                                            filter_by_backdrops=bg_vals[0] if bg_vals else None,
+                                            filter_by_symbols=sym_vals[0] if sym_vals else None,
+                                            min_price=min_price,
+                                            max_price=max_price,
+                                            force_refresh=force_refresh,
+                                        )
+                                        for m_v in targets
+                                    ]
+                                )
+                            else:
+                                targets = sym_vals[:4]
+                                per_lim = max(12, portals_fetch_limit // len(targets))
+                                sub_results = await asyncio.gather(
+                                    *[
+                                        portals_client.search_nfts_with_total(
+                                            limit=per_lim,
+                                            offset=eff_offset // len(targets),
+                                            sort=portals_sort,
+                                            collection_ids=col_id_param,
+                                            search=portals_text_search,
+                                            filter_by_models=mod_vals[0] if mod_vals else None,
+                                            filter_by_backdrops=bg_vals[0] if bg_vals else None,
+                                            filter_by_symbols=s_v,
+                                            min_price=min_price,
+                                            max_price=max_price,
+                                            force_refresh=force_refresh,
+                                        )
+                                        for s_v in targets
+                                    ]
+                                )
+
+                            # Interleave sub-results round-robin so every selected color/model appears immediately
+                            seen_multi_ids: set[str] = set()
+                            max_sub_len = max((len(sr[0]) for sr in sub_results), default=0)
+                            for idx_i in range(max_sub_len):
+                                for sr_items, _ in sub_results:
+                                    if idx_i < len(sr_items):
+                                        it_r = sr_items[idx_i]
+                                        rid = str(it_r.get("id") or "")
+                                        if rid and rid not in seen_multi_ids:
+                                            seen_multi_ids.add(rid)
+                                            merged_raw.append(it_r)
+                            portals_total = sum(sr[1] for sr in sub_results)
+                        else:
+                            merged_raw, portals_total = await portals_client.search_nfts_with_total(
+                                limit=portals_fetch_limit,
+                                offset=eff_offset,
+                                sort=portals_sort,
+                                collection_ids=col_id_param,
+                                search=portals_text_search,
+                                filter_by_models=filter_models,
+                                filter_by_backdrops=filter_backdrops,
+                                filter_by_symbols=filter_symbols,
+                                min_price=min_price,
+                                max_price=max_price,
+                                force_refresh=force_refresh,
+                            )
+
+                        # For monochrome_only on global/collection view, also pull a second price_asc page if needed
+                        if (monochrome_only or nice_number_only) and eff_offset == 0 and len(merged_raw) < 120:
+                            extra_raw, _ = await portals_client.search_nfts_with_total(
+                                limit=60,
+                                offset=0,
+                                sort="price_asc" if portals_sort != "price_asc" else "listed_at_desc",
+                                collection_ids=col_id_param,
+                                filter_by_models=mod_vals[0] if mod_vals else None,
+                                filter_by_backdrops=bg_vals[0] if bg_vals else None,
+                                filter_by_symbols=sym_vals[0] if sym_vals else None,
+                                min_price=min_price,
+                                max_price=max_price,
+                                force_refresh=force_refresh,
+                            )
+                            seen_ex = {str(x.get("id") or "") for x in merged_raw}
+                            for xr in extra_raw:
+                                xid = str(xr.get("id") or "")
+                                if xid and xid not in seen_ex:
+                                    seen_ex.add(xid)
+                                    merged_raw.append(xr)
 
                         # If text search returned empty on offset 0, try Portals model & backdrop fallbacks
                         if not merged_raw and portals_text_search and target_number is None and eff_offset == 0:
@@ -1442,9 +1574,16 @@ class AnalyticsEngine:
         if not show_locked:
             items = [i for i in items if not i.locked_until]
         if monochrome_only:
-            items = [i for i in items if i.is_monochrome]
+            items = [
+                i for i in items
+                if i.is_monochrome
+                or (i.harmony_label and "монохром" in i.harmony_label.lower())
+            ]
         if crafted_only:
-            items = [i for i in items if i.is_crafted]
+            items = [
+                i for i in items
+                if i.is_crafted or (i.craft_tier in {"LEGENDARY", "EPIC"})
+            ]
         if rare_combo_only:
             items = [i for i in items if i.is_rare_combo or i.is_monochrome]
         if visual_top_only:

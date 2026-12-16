@@ -300,6 +300,11 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
           >
             <span className="flex items-center gap-1.5">
               <span>Модель</span>
+              {hasCollectionSelected && traits?.models && (
+                <span className="text-[10px] font-semibold text-[#64748B] tabular-nums">
+                  ({traits.models.length})
+                </span>
+              )}
               {filters.selectedModels.length > 0 && (
                 <span className="px-1.5 py-0.2 rounded-md bg-[#0098EA] text-white text-[10px]">
                   {filters.selectedModels.length}
@@ -435,6 +440,11 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
           >
             <span className="flex items-center gap-1.5">
               <span>Фон</span>
+              {traits?.backdrops && (
+                <span className="text-[10px] font-semibold text-[#64748B] tabular-nums">
+                  ({traits.backdrops.length})
+                </span>
+              )}
               {filters.selectedBackdrops.length > 0 && (
                 <span className="px-1.5 py-0.2 rounded-md bg-[#0098EA] text-white text-[10px]">
                   {filters.selectedBackdrops.length}

@@ -119,23 +119,21 @@ class PortalsClient:
         self._cache.clear()
 
     async def _request(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any] | None:
-        if time.monotonic() < self._rate_limit_until:
-            return None
         client = self._get_client()
         async with self._sem:
-            for attempt in range(2):
+            for attempt in range(3):
                 try:
-                    resp = await client.get(path, params=params, headers=self._auth_headers())
+                    resp = await client.get(path, params=params, headers={"Accept": "application/json", **self._auth_headers()})
                     if resp.status_code == 200:
                         self.last_live_ok = True
                         self.last_sync_ts = time.time()
                         return resp.json()
                     if resp.status_code == 429:
-                        logger.warning(f"Portals API {path} returned HTTP 429 (attempt {attempt + 1})")
-                        if attempt == 0:
-                            await asyncio.sleep(0.8)
+                        wait_s = 0.65 * (attempt + 1)
+                        logger.warning(f"Portals API {path} returned HTTP 429 (attempt {attempt + 1}, retry in {wait_s:.1f}s)")
+                        if attempt < 2:
+                            await asyncio.sleep(wait_s)
                             continue
-                        self._rate_limit_until = time.monotonic() + 8.0
                         return None
                     logger.warning(f"Portals API {path} returned HTTP {resp.status_code}")
                     return None

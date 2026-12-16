@@ -196,6 +196,22 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     (proFilters.craftedOnly ? 1 : 0) +
     (!proFilters.showLocked ? 1 : 0);
 
+  // Fetch arbitrage top banner ONCE on mount (never re-trigger on every filter click!)
+  useEffect(() => {
+    let alive = true;
+    api
+      .getScannerArbitrage()
+      .then((res) => {
+        if (alive && res?.opportunities?.length) {
+          setArbitrage(res.opportunities);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const fetchInitialListings = useCallback(async () => {
     const seq = ++requestSeqRef.current;
     loadingMoreRef.current = false;
@@ -205,27 +221,24 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     setHasMore(true);
 
     try {
-      const [listRes, arbRes] = await Promise.all([
-        api.getScannerListings({
-          collection: collection || undefined,
-          market: marketParam,
-          search: debouncedSearch || undefined,
-          model: modelParam,
-          backdrop: backdropParam,
-          symbol: symbolParam,
-          min_price: minPriceParam,
-          max_price: maxPriceParam,
-          nice_number_only: proFilters.niceNumberOnly || undefined,
-          monochrome_only: proFilters.monochromeOnly || undefined,
-          crafted_only: proFilters.craftedOnly || undefined,
-          show_locked: proFilters.showLocked,
-          min_discount: -100,
-          sort,
-          limit: 50,
-          offset: 0,
-        }),
-        api.getScannerArbitrage().catch(() => ({ opportunities: [] })),
-      ]);
+      const listRes = await api.getScannerListings({
+        collection: collection || undefined,
+        market: marketParam,
+        search: debouncedSearch || undefined,
+        model: modelParam,
+        backdrop: backdropParam,
+        symbol: symbolParam,
+        min_price: minPriceParam,
+        max_price: maxPriceParam,
+        nice_number_only: proFilters.niceNumberOnly || undefined,
+        monochrome_only: proFilters.monochromeOnly || undefined,
+        crafted_only: proFilters.craftedOnly || undefined,
+        show_locked: proFilters.showLocked,
+        min_discount: -100,
+        sort,
+        limit: 50,
+        offset: 0,
+      });
 
       if (seq !== requestSeqRef.current) return;
 
@@ -246,11 +259,9 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           : resolvedTotal > initialItems.length || initialItems.length >= 50,
       );
 
-      const arbList =
-        arbRes.opportunities && arbRes.opportunities.length > 0
-          ? arbRes.opportunities
-          : listRes.arbitrage_top || [];
-      setArbitrage(arbList);
+      if (listRes.arbitrage_top && listRes.arbitrage_top.length > 0) {
+        setArbitrage(listRes.arbitrage_top);
+      }
     } catch (err) {
       if (seq !== requestSeqRef.current) return;
       onNotify(

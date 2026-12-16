@@ -706,7 +706,18 @@ async def get_scanner_listings(
     page: int = Query(default=0, ge=0, le=500),
 ) -> dict[str, Any]:
     eff_offset = offset if offset is not None else (page * limit)
-    if eff_offset == 0:
+    is_unfiltered_home = (
+        eff_offset == 0
+        and not collection
+        and not search
+        and not model
+        and not backdrop
+        and not symbol
+        and not monochrome_only
+        and not crafted_only
+        and not nice_number_only
+    )
+    if is_unfiltered_home:
         (items, total_available), arb_top = await asyncio.gather(
             analytics_engine.get_analyzed_listings_paginated(
                 collection=collection,
