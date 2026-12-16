@@ -39,67 +39,50 @@ def _price_in_ton_ranges(price: float, ranges: list[str]) -> str | None:
     return None
 
 
-def _effective_reference_floor(listing: AnalyzedListing) -> float:
-    """Use max(collection_floor, model_floor) so rare underpriced models (50-500 TON) aren't falsely rejected."""
-    return max(float(listing.collection_floor or 0.0), float(listing.model_floor or 0.0))
+def _real_collection_floor(listing: AnalyzedListing) -> float:
+    """Return the true lowest live collection floor (NEVER inflated by thin model_floor)."""
+    candidates: list[float] = []
+    if listing.collection_floor and listing.collection_floor > 0:
+        candidates.append(float(listing.collection_floor))
+    for mp in listing.market_prices or []:
+        if mp.is_live and mp.floor_price and mp.floor_price > 0:
+            candidates.append(float(mp.floor_price))
+    return min(candidates) if candidates else 0.0
 
 
 def _collect_gem_reasons(
     listing: AnalyzedListing,
     allow_monochrome_premium: bool = False,
 ) -> list[str]:
-    """Return crisp Ukrainian reasons why a listing is genuinely worth flipping."""
-    ref_floor = _effective_reference_floor(listing)
-    if listing.verdict == "OVERPRICED" and not (allow_monochrome_premium and listing.is_monochrome):
+    """Return crisp Ukrainian reasons ONLY when the NFT is strictly at/below its real collection floor."""
+    if not listing.is_live:
+        return []
+    real_floor = _real_collection_floor(listing)
+    if real_floor <= 0 or listing.price > real_floor:
+        return []
+    if listing.verdict == "OVERPRICED" or listing.net_profit_ton <= 0:
         return []
 
-    if allow_monochrome_premium and listing.is_monochrome:
-        max_cap = max(ref_floor * 1.28, float(listing.fair_value or 0.0) * 1.04)
-        if ref_floor > 0 and listing.price > max_cap:
-            return []
-    else:
-        max_mult = 1.18 if (listing.is_monochrome and listing.net_profit_ton > 0) else 1.03
-        if (
-            listing.discount_percent <= 0
-            or listing.net_profit_ton <= 0
-            or (ref_floor > 0 and listing.price > ref_floor * max_mult)
-        ):
-            return []
-
-    at_floor = ref_floor <= 0 or listing.price <= ref_floor * (1.28 if (allow_monochrome_premium and listing.is_monochrome) else 1.18 if listing.is_monochrome else 1.03)
     reasons: list[str] = []
 
-    # 1. Real Monochrome / Aesthetic Harmony at or below floor
-    if listing.is_monochrome and listing.visual_score >= 6.2 and at_floor:
-        reasons.append("Монохром")
-    elif listing.harmony_label and listing.visual_score >= 7.2 and at_floor:
-        reasons.append(listing.harmony_label)
+    # 1. Strictly below real collection floor (-6%+)
+    if listing.price <= real_floor * 0.94:
+        pct_below = round((1.0 - listing.price / real_floor) * 100.0, 1)
+        reasons.append(f"Нижче флора колекції (-{pct_below}%)")
 
-    # 2. Valuable Nice Number (e.g. #15550, #19091, #777, #8888) at floor with positive profit
-    if listing.number_bonus_percent >= 15.0 and at_floor:
+    # 2. Real Monochrome strictly at or below real collection floor
+    if listing.is_monochrome and listing.visual_score >= 6.5:
+        reasons.append("Монохром по/нижче флора")
+
+    # 3. Valuable Nice Number (e.g. #777, #8888, #19091) strictly at or below real collection floor
+    if listing.number_bonus_percent >= 14.0:
         reasons.append(listing.number_pattern or f"Топ номер #{listing.number}")
-    elif listing.number_bonus_percent >= 10.0 and listing.visual_score >= 6.0 and at_floor:
+    elif listing.number_bonus_percent >= 10.0 and listing.visual_score >= 6.5:
         reasons.append(listing.number_pattern or f"Красивий номер #{listing.number}")
 
-    # 3. Rare background icon (symbol) at floor
-    if listing.symbol_badge and listing.symbol_bonus_percent >= 10.0 and at_floor:
+    # 4. Rare background symbol strictly at or below real collection floor
+    if listing.symbol_badge and listing.symbol_bonus_percent >= 10.0:
         reasons.append(listing.symbol_badge)
-    elif listing.symbol_badge and listing.symbol_bonus_percent >= 8.0 and listing.visual_score >= 6.2 and at_floor:
-        reasons.append(listing.symbol_badge)
-
-    # 4. Underpriced below collection or model floor
-    if (
-        ref_floor > 0
-        and listing.price <= ref_floor * 0.94
-        and listing.discount_percent >= 12.0
-    ):
-        pct_below = round((1.0 - listing.price / ref_floor) * 100.0, 1)
-        label_base = "Нижче флора моделі" if listing.model_floor > listing.collection_floor * 1.05 else "Нижче флора"
-        reasons.append(f"{label_base} (-{pct_below}%)")
-
-    # 5. Pure top visual aesthetic at floor
-    if listing.visual_score >= 7.8 and at_floor and not reasons:
-        reasons.append(f"Топ візуал {listing.visual_score:.1f}/10")
 
     return reasons
 
@@ -204,6 +187,7 @@ class SniperEngine:
         self._running = False
         self._seen_keys: set[str] = set()
         self._last_rule_alert_ts: dict[int, float] = {}
+        self._last_col_mistake_ts: dict[str, float] = {}
         self._send_tg_alert: Callable[..., Awaitable[bool]] | None = None
 
     def register_telegram_sender(
@@ -472,26 +456,38 @@ class SniperEngine:
                     if it.id and it.id not in mistake_pool:
                         mistake_pool[it.id] = it
 
-                for listing in mistake_pool.values():
-                    if listing.liquidity_score < 30 or listing.verdict == "OVERPRICED":
+                # Rank by deepest real discount below real collection floor
+                ranked_mistakes = sorted(
+                    mistake_pool.values(),
+                    key=lambda x: (
+                        (1.0 - x.price / _real_collection_floor(x))
+                        if _real_collection_floor(x) > 0
+                        else -999.0
+                    ),
+                    reverse=True,
+                )
+
+                for listing in ranked_mistakes:
+                    if not listing.is_live or listing.liquidity_score < 45 or listing.verdict == "OVERPRICED":
                         continue
                     matched_band = _price_in_ton_ranges(listing.price, mistake_ranges)
                     if not matched_band:
                         continue
 
-                    ref_floor = _effective_reference_floor(listing)
-                    if ref_floor <= 0:
+                    real_floor = _real_collection_floor(listing)
+                    if real_floor <= 0 or listing.price >= real_floor:
                         continue
-                    below_floor_pct = round((1.0 - (listing.price / ref_floor)) * 100.0, 1)
+                    below_floor_pct = round((1.0 - (listing.price / real_floor)) * 100.0, 1)
+                    # Strictly at least -12% BELOW the real collection floor + real net profit
                     is_fat_finger = (
-                        below_floor_pct >= 18.0
-                        and listing.net_profit_ton >= 0.8
-                    ) or (
-                        listing.discount_percent >= 28.0
-                        and listing.net_profit_ton >= 1.5
-                        and listing.price <= ref_floor * 0.90
+                        listing.price <= real_floor * 0.88
+                        and below_floor_pct >= 12.0
+                        and listing.net_profit_ton >= 0.5
                     )
                     if not is_fat_finger:
+                        continue
+
+                    if now_ts - self._last_col_mistake_ts.get(listing.short_name, 0.0) < 1800.0:
                         continue
 
                     dedup_key = f"mistake:{admin_uid}:{listing.tg_id or listing.id}"
@@ -501,6 +497,7 @@ class SniperEngine:
                         self._seen_keys.add(dedup_key)
                         continue
                     self._seen_keys.add(dedup_key)
+                    self._last_col_mistake_ts[listing.short_name] = now_ts
                     if cloud_store.is_configured:
                         await cloud_store.mark_alert_seen(dedup_key)
 
@@ -520,8 +517,8 @@ class SniperEngine:
                         rule_id=None,
                         rule_name=rule_label,
                         listing_id=listing.id,
-                        title=f"Ультра-злив: {listing.collection_name} #{listing.number} за {listing.price} TON (флор {ref_floor} TON)",
-                        summary=f"-{below_floor_pct:.0f}% від флора | Профіт +{listing.net_profit_ton:.2f} TON",
+                        title=f"Ультра-злив: {listing.collection_name} #{listing.number} за {listing.price} TON (флор {real_floor} TON)",
+                        summary=f"-{below_floor_pct:.0f}% від флора колекції | Профіт +{listing.net_profit_ton:.2f} TON",
                         payload=listing.model_dump(),
                         telegram_html=tg_html,
                         telegram_sent=tg_sent,
@@ -529,7 +526,7 @@ class SniperEngine:
                     )
                     await ws_manager.broadcast("sniper_alert", log_entry)
                     triggered_alerts.append(log_entry)
-                    if len(triggered_alerts) >= 4:
+                    if len(triggered_alerts) >= 2:
                         break
             except Exception as exc:
                 logger.debug(f"Mistake sniper sweep skipped: {exc}")
@@ -540,11 +537,13 @@ class SniperEngine:
         listings = await self._gather_candidates_for_rules(rules)
 
         for listing in listings:
-            # Liquidity guard: skip dead illiquid collections
-            if listing.liquidity_score < 35:
+            # Strict live + liquidity + real collection floor guard (NEVER above real collection floor!)
+            if not listing.is_live or listing.liquidity_score < 45:
                 continue
 
-            ref_floor = _effective_reference_floor(listing)
+            real_floor = _real_collection_floor(listing)
+            if real_floor <= 0 or listing.price > real_floor:
+                continue
 
             for rule in rules:
                 if not self._listing_matches_rule(listing, rule):
@@ -557,7 +556,7 @@ class SniperEngine:
 
                 rule_uid = str(rule.get("user_id") or admin_uid).strip()
                 rule_id = int(rule["id"])
-                if now_ts - self._last_rule_alert_ts.get(rule_id, 0.0) < 45.0:
+                if now_ts - self._last_rule_alert_ts.get(rule_id, 0.0) < 900.0:
                     continue
 
                 dedup_key = f"{rule_uid}:{rule_id}:{listing.tg_id or listing.id}"
@@ -610,16 +609,10 @@ class SniperEngine:
                     continue
 
                 has_strong_math_edge = (
-                    (listing.number_bonus_percent >= 14.0 and (ref_floor <= 0 or listing.price <= ref_floor * 1.03))
-                    or (
-                        listing.symbol_bonus_percent >= 10.0
-                        and (ref_floor <= 0 or listing.price <= ref_floor * 1.03)
-                    )
-                    or (listing.is_monochrome and listing.visual_score >= 6.2)
-                    or (
-                        ref_floor > 0
-                        and listing.price <= ref_floor * 0.88
-                    )
+                    (listing.number_bonus_percent >= 14.0 and listing.price <= real_floor)
+                    or (listing.symbol_bonus_percent >= 10.0 and listing.price <= real_floor)
+                    or (listing.is_monochrome and listing.visual_score >= 6.5 and listing.price <= real_floor)
+                    or (listing.price <= real_floor * 0.88)
                 )
 
                 # Enforce visual quality floor ONLY when there is no strong monochrome/number/symbol/discount edge
@@ -720,10 +713,10 @@ class SniperEngine:
                         pass
                 await ws_manager.broadcast("sniper_alert", log_entry)
                 triggered_alerts.append(log_entry)
-                if len(triggered_alerts) >= 3:
+                if len(triggered_alerts) >= 2:
                     break
 
-            if len(triggered_alerts) >= 3:
+            if len(triggered_alerts) >= 2:
                 break
 
         for rid in triggered_rule_ids:
