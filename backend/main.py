@@ -184,6 +184,7 @@ async def lifespan(app: FastAPI):
     await db.init()
 
     sniper_engine.register_telegram_sender(telegram_bot_service.send_sniper_alert)
+    sniper_engine.register_arbitrage_sender(telegram_bot_service.send_arbitrage_alert)
     undercut_engine.register_telegram_sender(telegram_bot_service.send_undercut_alert)
 
     snapshot_task: asyncio.Task[None] | None = None
@@ -700,14 +701,17 @@ async def get_scanner_listings(
     show_locked: bool = Query(default=True),
     visual_top_only: bool = Query(default=False),
     nice_number_only: bool = Query(default=False),
+    listing_mode: str = Query(default="onchain"),
     sort: str = Query(default="discount_desc"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int | None = Query(default=None, ge=0),
     page: int = Query(default=0, ge=0, le=500),
 ) -> dict[str, Any]:
     eff_offset = offset if offset is not None else (page * limit)
+    clean_mode = (listing_mode or "onchain").strip().lower()
     is_unfiltered_home = (
-        eff_offset == 0
+        clean_mode == "onchain"
+        and eff_offset == 0
         and not collection
         and not search
         and not model
@@ -735,6 +739,7 @@ async def get_scanner_listings(
                 show_locked=show_locked,
                 visual_top_only=visual_top_only,
                 nice_number_only=nice_number_only,
+                listing_mode=clean_mode,
                 sort=sort,
                 limit=limit,
                 offset=eff_offset,
@@ -758,6 +763,7 @@ async def get_scanner_listings(
             show_locked=show_locked,
             visual_top_only=visual_top_only,
             nice_number_only=nice_number_only,
+            listing_mode=clean_mode,
             sort=sort,
             limit=limit,
             offset=eff_offset,
@@ -778,6 +784,61 @@ async def get_scanner_listings(
         "page": page,
         "has_more": has_more,
         "next_min_price": next_min_price,
+        "listing_mode": clean_mode,
+    }
+
+
+@app.get("/api/nft/owner/{short_name}/{number}")
+async def get_nft_owner(short_name: str, number: int) -> dict[str, Any]:
+    """Resolve live Telegram NFT owner (@username or TON wallet) & status via t.me/nft/{slug} (cached 10 min)."""
+    import re
+
+    clean_short = re.sub(r"[^A-Za-z0-9]", "", (short_name or "").strip())
+    if not clean_short or number <= 0:
+        raise HTTPException(status_code=400, detail="Некоректний ідентифікатор подарунка")
+
+    slug_base = clean_short
+    try:
+        cols = await analytics_engine.get_collections_summary(limit=250)
+        matched = next((c for c in cols if c.short_name == clean_short.lower()), None)
+        if matched and matched.name:
+            slug_base = re.sub(r"[^A-Za-z0-9]", "", matched.name) or clean_short
+    except Exception:
+        pass
+
+    slug = f"{slug_base}-{number}"
+    meta = await portals_client.scrape_telegram_nft_metadata(slug)
+    if not meta and slug_base.lower() != clean_short.lower():
+        slug = f"{clean_short}-{number}"
+        meta = await portals_client.scrape_telegram_nft_metadata(slug)
+
+    nft_url = f"https://t.me/nft/{slug}"
+    if not meta:
+        return {
+            "ok": False,
+            "slug": slug,
+            "nft_url": nft_url,
+            "owner_username": None,
+            "owner_name": None,
+            "owner_address": None,
+            "ownership_status": "offchain_hidden",
+            "dm_url": None,
+        }
+
+    owner_username = meta.get("owner_username")
+    return {
+        "ok": True,
+        "slug": meta.get("tg_id") or slug,
+        "title": meta.get("title") or slug,
+        "photo_url": meta.get("photo_url") or "",
+        "nft_url": meta.get("nft_url") or nft_url,
+        "owner": meta.get("owner") or "",
+        "owner_username": owner_username,
+        "owner_name": meta.get("owner_name"),
+        "owner_address": meta.get("owner_address"),
+        "ownership_status": meta.get("ownership_status") or "offchain_hidden",
+        "dm_url": f"https://t.me/{owner_username}" if owner_username else None,
+        "attributes": meta.get("attributes") or [],
     }
 
 

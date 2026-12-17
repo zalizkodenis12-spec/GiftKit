@@ -607,6 +607,42 @@ class TelegramBotService:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
+    async def send_arbitrage_alert(
+        self,
+        opp: Any,
+        html_text: str,
+        chat_id: str | None = None,
+    ) -> bool:
+        """Send instant zero-emoji Arbitrage trigger alert with Buy/Sell buttons to Telegram."""
+        target_chat = (chat_id or "").strip()
+        if not target_chat or not target_chat.lstrip("-").isdigit():
+            target_chat = runtime_config.tg_admin_chat_id.strip()
+        if not target_chat:
+            return False
+        if not self.bot or not self.is_connected:
+            await self._ensure_bot_and_dp()
+        if not self.bot or not self.is_connected:
+            return False
+
+        buy_url = getattr(opp, "buy_url", "") or (opp.get("buy_url", "") if isinstance(opp, dict) else "")
+        sell_url = getattr(opp, "sell_url", "") or (opp.get("sell_url", "") if isinstance(opp, dict) else "")
+        buy_mkt = str(getattr(opp, "buy_market", "") or (opp.get("buy_market", "") if isinstance(opp, dict) else "")).upper()
+        sell_mkt = str(getattr(opp, "sell_market", "") or (opp.get("sell_market", "") if isinstance(opp, dict) else "")).upper()
+
+        btn_row: list[InlineKeyboardButton] = []
+        if buy_url and str(buy_url).startswith("http"):
+            btn_row.append(InlineKeyboardButton(text=f"Купити ({buy_mkt})", url=str(buy_url)))
+        if sell_url and str(sell_url).startswith("http"):
+            btn_row.append(InlineKeyboardButton(text=f"Продати ({sell_mkt})", url=str(sell_url)))
+        kb = InlineKeyboardMarkup(inline_keyboard=[btn_row]) if btn_row else None
+
+        try:
+            await self.bot.send_message(chat_id=target_chat, text=html_text, reply_markup=kb)
+            return True
+        except Exception as exc:
+            logger.warning(f"Failed to send arbitrage alert to Telegram ({target_chat}): {exc}")
+            return False
+
     async def send_undercut_alert(self, item: dict[str, Any]) -> bool:
         """Send instant competitor undercut warning with 1-click price adjustment buttons."""
         chat_id = runtime_config.tg_admin_chat_id.strip()

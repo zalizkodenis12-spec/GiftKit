@@ -1,24 +1,30 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Briefcase,
   Calculator,
+  CalendarClock,
+  Check,
   CheckCircle2,
+  Clock,
   Copy,
   ExternalLink,
   Eye,
   Flame,
   Layers,
   Loader2,
+  MessageCircle,
   Palette,
   ShieldAlert,
   ShoppingCart,
   Sparkles,
   TrendingUp,
+  User,
   X,
   Zap,
 } from 'lucide-react';
 import { api } from '../api/client';
-import type { AnalyzedListing, SaleRecord } from '../types/api';
+import type { AnalyzedListing, NftOwnerResponse, SaleRecord } from '../types/api';
 import {
   formatPercent,
   formatTimeAgo,
@@ -76,11 +82,15 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
   const [visionLoading, setVisionLoading] = useState(false);
   const [visionProvider, setVisionProvider] = useState<string | null>(null);
   const [liveSwatches, setLiveSwatches] = useState<string[]>([]);
+  const [ownerCache, setOwnerCache] = useState<Record<string, NftOwnerResponse>>({});
+  const [ownerLoading, setOwnerLoading] = useState(false);
+  const [offerCopied, setOfferCopied] = useState(false);
 
   useEffect(() => {
     if (!item) return;
     setTargetSell(item.fair_value.toFixed(2));
     setVisionProvider(null);
+    setOfferCopied(false);
     setLiveSwatches((item.color_swatches || []).filter(Boolean).slice(0, 4));
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -111,10 +121,30 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
         });
     }
 
+    // Live Owner Lookup (cached per item.id)
+    if (item.short_name && item.number > 0 && !ownerCache[item.id]) {
+      setOwnerLoading(true);
+      api
+        .getNftOwner(item.short_name, item.number)
+        .then((res) => {
+          if (cancelled) return;
+          setOwnerCache((prev) => ({ ...prev, [item.id]: res }));
+        })
+        .catch(() => {
+          // ignore owner lookup failure
+        })
+        .finally(() => {
+          if (!cancelled) setOwnerLoading(false);
+        });
+    } else {
+      setOwnerLoading(false);
+    }
+
     return () => {
       cancelled = true;
       window.removeEventListener('keydown', onKeyDown);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id, item?.photo_url, onClose]);
 
   if (!item) return null;
@@ -129,6 +159,65 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
   const verdict = getVerdictStyle(item.verdict);
   const salesList =
     comparableSales && comparableSales.length > 0 ? comparableSales : item.recent_sales || [];
+
+  // Owner lookup & Ukrainian direct offer template
+  const ownerInfo = ownerCache[item.id];
+  const rawOwnerUsername = ownerInfo?.owner_username || item.owner_username || null;
+  const cleanOwnerUsername = rawOwnerUsername ? rawOwnerUsername.replace(/^@+/, '').trim() : null;
+  const resolvedOwnerAddress = ownerInfo?.owner_address || item.owner_address || null;
+  const resolvedNftUrl = ownerInfo?.nft_url || item.nft_url || `https://t.me/nft/${item.tg_id}`;
+  const resolvedStatus = (() => {
+    if (item.listing_status === 'listed') {
+      return {
+        label: 'Виставлено на продаж',
+        badgeClass: 'bg-[#0098EA] text-white border-[#0098EA]',
+      };
+    }
+    const st = ownerInfo?.ownership_status || item.listing_status || '';
+    if (st === 'onchain_wallet') {
+      return {
+        label: 'On-chain (можна кинути офер)',
+        badgeClass: 'bg-[#E8F5FE] text-[#0077C8] border-[#BAE3FC]',
+      };
+    }
+    if (st === 'offchain_profile' || st === 'offchain_hidden') {
+      return {
+        label: 'Off-chain (у профілі)',
+        badgeClass: 'bg-[#F4F7FB] text-[#334155] border-[#CBD5E1]',
+      };
+    }
+    return {
+      label: 'Виставлено на продаж',
+      badgeClass: 'bg-[#E8F5FE] text-[#0077C8] border-[#BAE3FC]',
+    };
+  })();
+
+  const modelName = item.attributes?.find((a) => a.type === 'model')?.value || '';
+  const suggestedOffer = (
+    item.collection_floor * 0.9 ||
+    item.price * 0.85
+  ).toFixed(1);
+  const offerText = `Привіт! Цікавить твій подарунок ${item.collection_name} #${item.number}${
+    modelName ? ` (${modelName})` : ''
+  }. Готовий швидко купити за ${suggestedOffer} TON через офіційний маркет (Portals / Fragment). Якщо цікаво — напиши!`;
+
+  const overpayWarningText =
+    item.overpay_warning ||
+    (typeof item.overpay_model_percent === 'number' && item.overpay_model_percent >= 15
+      ? `Увага: переплата +${Math.round(item.overpay_model_percent)}% до флору моделі`
+      : null);
+
+  const handleCopyOfferTemplate = async () => {
+    haptic('light');
+    try {
+      await navigator.clipboard.writeText(offerText);
+      setOfferCopied(true);
+      onNotify?.('Текст оферу скопійовано', 'Вставте його в чат з власником у Telegram', 'success');
+      window.setTimeout(() => setOfferCopied(false), 2400);
+    } catch {
+      onNotify?.('Не вдалося скопіювати', 'Спробуйте виділити текст вручну', 'warning');
+    }
+  };
 
   const visualScore = typeof item.visual_score === 'number' ? item.visual_score : null;
   const visualScorePct = visualScore !== null ? Math.min(100, Math.max(6, visualScore * 10)) : 0;
@@ -304,6 +393,101 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 />
               </div>
             </div>
+          </div>
+
+          {/* Owner Lookup & Direct Telegram Offer Card */}
+          <div className="ton-card rounded-2xl p-3.5 space-y-2.5 border-[#BAE3FC]">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
+                  <User className="w-3.5 h-3.5 text-[#0098EA]" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-xs font-extrabold text-[#0B1120] truncate">
+                    Власник та прямий офер
+                  </h3>
+                  <p className="text-[10.5px] font-semibold text-[#64748B] truncate">
+                    {ownerLoading ? (
+                      'Перевірка власника...'
+                    ) : cleanOwnerUsername ? (
+                      `@${cleanOwnerUsername}`
+                    ) : resolvedOwnerAddress ? (
+                      `TON: ${resolvedOwnerAddress.slice(0, 6)}...${resolvedOwnerAddress.slice(-4)}`
+                    ) : (
+                      'Власник прихований або на маркеті'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <span
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border shrink-0 ${resolvedStatus.badgeClass}`}
+              >
+                {resolvedStatus.label}
+              </span>
+            </div>
+
+            {cleanOwnerUsername ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic('medium');
+                    openExternalLink(
+                      `https://t.me/${cleanOwnerUsername}?text=${encodeURIComponent(offerText)}`,
+                    );
+                  }}
+                  className="flex-1 ton-btn-primary h-10 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Написати власнику (@{cleanOwnerUsername})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyOfferTemplate}
+                  title="Копіювати текст оферу"
+                  className="h-10 px-3 rounded-xl bg-[#F4F7FB] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#334155] hover:text-[#0077C8] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 transition-colors"
+                >
+                  {offerCopied ? (
+                    <Check className="w-3.5 h-3.5 text-[#0098EA]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-[#0098EA]" />
+                  )}
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyOfferTemplate}
+                  className="h-9 px-2.5 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  {offerCopied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
+                      <span className="truncate">Скопійовано</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
+                      <span className="truncate">Копіювати текст оферу</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic('light');
+                    openExternalLink(resolvedNftUrl);
+                  }}
+                  className="h-9 px-2.5 rounded-xl bg-white hover:bg-[#F4F7FB] border border-[#E2E8F0] text-[#0B1120] text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
+                  <span className="truncate">Відкрити в Telegram (t.me/nft)</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Dedicated Visual AI ("Очі GiftKit") Card */}
@@ -535,6 +719,100 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
             </div>
           </div>
 
+          {/* Model Floor Overpay Warning Badge */}
+          {overpayWarningText && (
+            <div className="rounded-2xl px-3 py-2.5 bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-[#92400E] shrink-0" />
+              <p className="text-[11.5px] font-extrabold leading-snug tabular-nums">
+                {overpayWarningText}
+              </p>
+            </div>
+          )}
+
+          {/* Rent ROI Estimate Row */}
+          {typeof item.rent_daily_ton === 'number' && item.rent_daily_ton > 0 && (
+            <div className="ton-card rounded-2xl px-3 py-2.5 flex items-center gap-2.5 border-[#BAE3FC] bg-white">
+              <div className="w-7 h-7 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
+                <CalendarClock className="w-3.5 h-3.5 text-[#0098EA]" />
+              </div>
+              <p className="text-[11.5px] font-bold text-[#0B1120] tabular-nums leading-snug">
+                Середня ціна оренди:{' '}
+                <span className="text-[#0077C8] font-extrabold">
+                  ~{item.rent_daily_ton.toFixed(2)} TON/день
+                </span>{' '}
+                <span className="text-[#64748B] font-semibold">
+                  (окупність ~
+                  {item.rent_payback_days ??
+                    Math.max(1, Math.round(item.price / item.rent_daily_ton))}{' '}
+                  днів)
+                </span>
+              </p>
+            </div>
+          )}
+
+          {/* Resale Speed Estimator Table */}
+          {item.resale_estimates && item.resale_estimates.length > 0 && (
+            <div className="ton-card rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-extrabold text-[#0B1120] inline-flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-[#0098EA]" />
+                  Оцінка швидкості перепродажу
+                </h3>
+                <span className="text-[10px] font-bold text-[#64748B]">4 сценарії</span>
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-[#E2E8F0]">
+                <table className="w-full text-left border-collapse tabular-nums">
+                  <thead>
+                    <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[10px] font-bold text-[#64748B]">
+                      <th className="py-2 px-2.5">Ціна продажу</th>
+                      <th className="py-2 px-2.5">Профіт (після комісій)</th>
+                      <th className="py-2 px-2.5 text-right">Орієнтовний час</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F1F5F9] bg-white text-[11px]">
+                    {item.resale_estimates.map((tier, idx) => {
+                      const positive = tier.net_profit_ton >= 0;
+                      return (
+                        <tr key={`${tier.label}-${idx}`} className="hover:bg-[#F8FAFC]">
+                          <td className="py-2 px-2.5">
+                            <span className="block font-extrabold text-[#0B1120]">
+                              {formatTon(tier.price)} TON
+                            </span>
+                            <span className="block text-[9.5px] font-semibold text-[#64748B]">
+                              {tier.label}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2.5">
+                            <span
+                              className={`font-extrabold ${
+                                positive ? 'text-[#0077C8]' : 'text-[#64748B]'
+                              }`}
+                            >
+                              {positive ? '+' : ''}
+                              {formatTon(tier.net_profit_ton)} TON
+                            </span>
+                            <span
+                              className={`block text-[9.5px] font-bold ${
+                                positive ? 'text-[#0098EA]' : 'text-[#64748B]'
+                              }`}
+                            >
+                              {tier.net_profit_percent >= 0 ? '+' : ''}
+                              {tier.net_profit_percent.toFixed(1)}%
+                            </span>
+                          </td>
+                          <td className="py-2 px-2.5 text-right font-bold text-[#334155]">
+                            {tier.est_time}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           {/* Interactive Flip Profit Calculator */}
           <div className="ton-card rounded-2xl p-3 bg-gradient-to-r from-white to-[#F4F8FE] border-[#BAE3FC]">
             <div className="flex items-center justify-between gap-2 mb-2">
@@ -708,18 +986,25 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
             </div>
           </div>
 
-          {/* Recent Real Sales */}
+          {/* Recent Real Sales (Last 3-5 Sales) */}
           <div className="ton-card rounded-2xl p-3.5">
-            <h3 className="text-xs font-extrabold text-[#0B1120] mb-2.5">
-              Історія реальних продажів
-            </h3>
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <h3 className="text-xs font-extrabold text-[#0B1120]">
+                Історія останніх продажів
+              </h3>
+              {salesList.length > 0 && (
+                <span className="text-[10px] font-bold text-[#64748B] tabular-nums">
+                  Останні {Math.min(salesList.length, 5)}
+                </span>
+              )}
+            </div>
             {salesList.length === 0 ? (
               <p className="text-xs text-[#64748B] text-center py-3">
                 Немає нещодавніх угод
               </p>
             ) : (
               <div className="space-y-1.5">
-                {salesList.slice(0, 6).map((sale, idx) => {
+                {salesList.slice(0, 5).map((sale, idx) => {
                   const sMeta = getMarketMeta(sale.market);
                   return (
                     <div

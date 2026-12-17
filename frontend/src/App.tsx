@@ -102,7 +102,11 @@ export const App: React.FC = () => {
         wa.ready();
         wa.expand();
         try {
-          if (typeof wa.requestFullscreen === 'function') {
+          const platform = String(wa.platform || '').toLowerCase();
+          const isDesktopOrTablet =
+            ['tdesktop', 'macos', 'web', 'weba', 'webk'].includes(platform) ||
+            window.innerWidth >= 768;
+          if (isDesktopOrTablet && typeof wa.requestFullscreen === 'function') {
             wa.requestFullscreen();
           }
         } catch {

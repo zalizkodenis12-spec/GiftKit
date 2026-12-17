@@ -448,19 +448,67 @@ class PortalsClient:
             attributes.append({"type": "symbol", "value": symbol_row[0], "rarity_per_mille": symbol_row[1]})
 
         owner = ""
+        owner_username: str | None = None
+        owner_name: str | None = None
+        owner_address: str | None = None
+        ownership_status = "offchain_hidden"
+
         owner_m = re.search(r"<th>\s*Owner\s*</th>\s*<td>(.*?)</td>", page_html, re.IGNORECASE | re.DOTALL)
         if owner_m:
-            owner_clean = re.sub(r"<[^>]+>", " ", owner_m.group(1))
+            owner_td = owner_m.group(1)
+            owner_clean = re.sub(r"<[^>]+>", " ", owner_td)
             owner = " ".join(html.unescape(owner_clean).split()).strip()
+            owner_name = owner or None
+
+            # 1. Check Telegram profile link (<a href="https://t.me/username">)
+            user_m = re.search(
+                r'<a[^>]+href=["\']https?://t\.me/([A-Za-z0-9_]{3,64})["\']',
+                owner_td,
+                re.IGNORECASE,
+            )
+            if user_m and user_m.group(1).lower() not in {"nft", "i", "s", "addstickers"}:
+                owner_username = user_m.group(1)
+                ownership_status = "offchain_profile"
+            else:
+                # 2. Check TON on-chain wallet (tgme_gift_owner_address, .ton domain, or EQ/UQ address)
+                addr_span_m = re.search(
+                    r'class=["\'][^"\']*tgme_gift_owner_address[^"\']*["\'][^>]*>(.*?)</',
+                    owner_td,
+                    re.IGNORECASE | re.DOTALL,
+                )
+                ton_domain_m = re.search(r"\b([A-Za-z0-9_-]+\.ton)\b", owner, re.IGNORECASE)
+                raw_addr_m = re.search(r"\b((?:EQ|UQ)[A-Za-z0-9_\-]{30,64})\b", owner_td)
+                if addr_span_m:
+                    span_txt = " ".join(
+                        html.unescape(re.sub(r"<[^>]+>", " ", addr_span_m.group(1))).split()
+                    ).strip()
+                    owner_address = span_txt or (raw_addr_m.group(1) if raw_addr_m else None)
+                    ownership_status = "onchain_wallet"
+                elif ton_domain_m:
+                    owner_address = ton_domain_m.group(1)
+                    ownership_status = "onchain_wallet"
+                elif raw_addr_m:
+                    owner_address = raw_addr_m.group(1)
+                    ownership_status = "onchain_wallet"
+                elif "tgme_gift_owner_address" in owner_td:
+                    owner_address = owner or None
+                    ownership_status = "onchain_wallet"
+                else:
+                    ownership_status = "offchain_hidden"
 
         result = {
             "tg_id": clean_slug,
             "title": title,
             "photo_url": photo_url,
             "owner": owner,
+            "owner_username": owner_username,
+            "owner_name": owner_name,
+            "owner_address": owner_address,
+            "ownership_status": ownership_status,
+            "nft_url": url,
             "attributes": attributes,
         }
-        self._cache_set(cache_key, result, ttl=300.0)
+        self._cache_set(cache_key, result, ttl=600.0)
         return result
 
     async def search_nfts_with_total(
@@ -469,6 +517,7 @@ class PortalsClient:
         limit: int = 50,
         offset: int = 0,
         sort: str = "listed_at_desc",
+        status: str = "listed",
         collection_ids: str | None = None,
         min_price: float | None = None,
         max_price: float | None = None,
@@ -480,7 +529,13 @@ class PortalsClient:
     ) -> tuple[list[dict[str, Any]], int]:
         """GET /nfts/search returning (results, total_count) with offset pagination (cached 12s)."""
         safe_offset = max(0, int(offset or 0))
-        params: dict[str, Any] = {"limit": limit, "offset": safe_offset, "sort": sort}
+        clean_status = (status or "listed").strip().lower()
+        params: dict[str, Any] = {
+            "limit": limit,
+            "offset": safe_offset,
+            "sort": sort,
+            "status": clean_status,
+        }
         if collection_ids:
             params["collection_ids"] = collection_ids
         if min_price is not None and min_price > 0:
@@ -496,7 +551,7 @@ class PortalsClient:
         if filter_by_symbols:
             params["filter_by_symbols"] = filter_by_symbols
 
-        cache_key = f"nfts_total:{sorted(params.items())}"
+        cache_key = f"nfts_total:{clean_status}:{sorted(params.items())}"
         if not force_refresh:
             cached = self._cache_get(cache_key)
             if cached is not None:
@@ -519,6 +574,7 @@ class PortalsClient:
         limit: int = 50,
         offset: int = 0,
         sort: str = "listed_at_desc",
+        status: str = "listed",
         collection_ids: str | None = None,
         min_price: float | None = None,
         max_price: float | None = None,
@@ -533,6 +589,7 @@ class PortalsClient:
             limit=limit,
             offset=offset,
             sort=sort,
+            status=status,
             collection_ids=collection_ids,
             min_price=min_price,
             max_price=max_price,

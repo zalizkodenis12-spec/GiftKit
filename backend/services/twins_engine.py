@@ -597,9 +597,56 @@ async def search_visual_twins(
         except Exception:
             return []
 
+    async def _fetch_portals_unlisted() -> list[dict[str, Any]]:
+        if not col_id:
+            return []
+        try:
+            rows = await portals_client.search_nfts(
+                limit=14,
+                sort="listed_at_desc",
+                status="unlisted",
+                collection_ids=col_id,
+                filter_by_models=t_model or None,
+                filter_by_backdrops=t_backdrop or None,
+            )
+            if not rows and t_model:
+                rows = await portals_client.search_nfts(
+                    limit=14,
+                    sort="listed_at_desc",
+                    status="unlisted",
+                    collection_ids=col_id,
+                    filter_by_models=t_model,
+                )
+            if not rows and t_backdrop:
+                rows = await portals_client.search_nfts(
+                    limit=14,
+                    sort="listed_at_desc",
+                    status="unlisted",
+                    collection_ids=col_id,
+                    filter_by_backdrops=t_backdrop,
+                )
+            if not rows:
+                rows = await portals_client.search_nfts(
+                    limit=10,
+                    sort="listed_at_desc",
+                    status="unlisted",
+                    collection_ids=col_id,
+                )
+            tagged: list[dict[str, Any]] = []
+            for r in rows or []:
+                if isinstance(r, dict):
+                    rc = dict(r)
+                    rc["_is_unlisted"] = True
+                    rc["status"] = "unlisted"
+                    tagged.append(rc)
+            return tagged
+        except Exception:
+            return []
+
     (
         p_model_rows,
         p_bg_rows,
+        p_unlisted_rows,
         mrkt_rows,
         tonnel_rows,
         gg_rows,
@@ -609,6 +656,7 @@ async def search_visual_twins(
     ) = await asyncio.gather(
         _fetch_portals_model(),
         _fetch_portals_backdrop(),
+        _fetch_portals_unlisted(),
         _fetch_mrkt(),
         _fetch_tonnel(),
         _fetch_getgems(),
@@ -617,9 +665,10 @@ async def search_visual_twins(
         getgems_client.get_bulk_stats([col_short]),
     )
 
-    # Deduplicate raw candidates across all 5 markets
+    # Deduplicate raw candidates across all 5 markets (listed first, then unlisted off-market)
     merged_raw: list[dict[str, Any]] = []
     seen_keys: set[tuple[str, int, str]] = set()
+    listed_nums: set[int] = set()
     for row in [*p_model_rows, *mrkt_rows, *tonnel_rows, *gg_rows, *p_bg_rows, *frag_rows]:
         if not isinstance(row, dict):
             continue
@@ -630,25 +679,46 @@ async def search_visual_twins(
         if dedup_key in seen_keys:
             continue
         seen_keys.add(dedup_key)
+        if num > 0:
+            listed_nums.add(num)
         merged_raw.append(row)
+
+    unlisted_raw: list[dict[str, Any]] = []
+    seen_unlisted_nums: set[int] = set()
+    for row in p_unlisted_rows:
+        num = to_int(row.get("external_collection_number") or row.get("number"), 0)
+        if num > 0 and (num in listed_nums or num in seen_unlisted_nums or num == resolved_target.number):
+            continue
+        if num > 0:
+            seen_unlisted_nums.add(num)
+        unlisted_raw.append(row)
 
     # Analyze all candidates into full AnalyzedListing objects (identical to Scanner!)
     analyzed_candidates: list[AnalyzedListing] = []
+    analyzed_unlisted: list[AnalyzedListing] = []
     sem = asyncio.Semaphore(16)
 
-    async def _analyze_one(raw_item: dict[str, Any]) -> AnalyzedListing | None:
+    async def _analyze_one(raw_item: dict[str, Any], allow_unlisted: bool = False) -> AnalyzedListing | None:
         async with sem:
             return await analytics_engine.analyze_raw_listing(
-                raw_item, col_by_id, col_by_short, filters_map, gg_stats
+                raw_item, col_by_id, col_by_short, filters_map, gg_stats, allow_unlisted=allow_unlisted
             )
 
-    results = await asyncio.gather(*[_analyze_one(r) for r in merged_raw[:110]], return_exceptions=True)
+    results, unlisted_results = await asyncio.gather(
+        asyncio.gather(*[_analyze_one(r, False) for r in merged_raw[:100]], return_exceptions=True),
+        asyncio.gather(*[_analyze_one(r, True) for r in unlisted_raw[:14]], return_exceptions=True),
+    )
     for res in results:
         if isinstance(res, AnalyzedListing):
+            res.listing_status = "listed"
             analyzed_candidates.append(res)
+    for ures in unlisted_results:
+        if isinstance(ures, AnalyzedListing):
+            ures.listing_status = "onchain_wallet" if ures.owner_address else "offchain_profile"
+            analyzed_unlisted.append(ures)
 
-    if analyzed_candidates:
-        await analytics_engine._enrich_listings_with_visuals(analyzed_candidates[:60])
+    if analyzed_candidates or analyzed_unlisted:
+        await analytics_engine._enrich_listings_with_visuals([*analyzed_candidates[:54], *analyzed_unlisted[:10]])
 
     # --- STEP 3: Rank every candidate by true 1:1 visual similarity ---
     scored: list[tuple[int, str, str, AnalyzedListing]] = []
@@ -693,6 +763,20 @@ async def search_visual_twins(
 
     trimmed = scored[: max(1, min(limit, 80))]
 
+    # Score up to 6 off-market (unlisted) twins with the same backdrop/collection/model
+    scored_unlisted: list[tuple[int, str, str, AnalyzedListing]] = []
+    for ucand in analyzed_unlisted:
+        sim, tier, reason = _compute_visual_similarity(
+            resolved_target, ucand, t_model, t_backdrop, t_symbol
+        )
+        if sim < 65:
+            sim = 66
+            tier = "Поза ринком"
+            reason = f"Поза ринком · {ucand.collection_name}"
+        scored_unlisted.append((sim, tier, reason, ucand))
+    scored_unlisted.sort(key=lambda r: (-r[0], r[3].price))
+    top_unlisted = scored_unlisted[:6]
+
     # --- STEP 4: Compute Demand & Market Pricing Summary for this exact look ---
     twin_prices = [r[3].price for r in scored if r[3].price > 0]
     exact_1to1 = [r for r in scored if r[0] >= 92]
@@ -735,10 +819,19 @@ async def search_visual_twins(
             f"це рідкісний вигляд (орієнтир Fair Value: ~{resolved_target.fair_value:.2f} TON)."
         )
 
-    # Serialize items as standard AnalyzedListing dicts + visual twin metadata
+    # Serialize items as standard AnalyzedListing dicts + visual twin metadata (on-market + up to 6 off-market)
+    slug_base_col = re.sub(r"[^A-Za-z0-9]", "", col_name) or col_short
+    if not resolved_target.nft_url:
+        resolved_target.nft_url = f"https://t.me/nft/{resolved_target.tg_id or f'{slug_base_col}-{resolved_target.number}'}"
+
     items_payload: list[dict[str, Any]] = []
-    for sim, tier, reason, lst in trimmed:
+    for sim, tier, reason, lst in [*trimmed, *top_unlisted]:
+        if not lst.nft_url:
+            lst_slug = lst.tg_id if (lst.tg_id and "-" in lst.tg_id) else f"{slug_base_col}-{lst.number}"
+            lst.nft_url = f"https://t.me/nft/{lst_slug}"
         d = lst.model_dump()
+        d["listing_status"] = lst.listing_status or "listed"
+        d["nft_url"] = lst.nft_url
         d["similarity_percent"] = sim
         d["similarity_label"] = tier
         d["similarity_reason"] = reason
@@ -756,6 +849,7 @@ async def search_visual_twins(
         },
         "demand": {
             "total_twins": total_twins,
+            "offchain_twins_count": len(top_unlisted),
             "exact_count": len(exact_1to1),
             "close_count": len(close_visual),
             "markets_covered": markets_found,
@@ -771,6 +865,6 @@ async def search_visual_twins(
             "demand_summary": demand_summary,
         },
         "items": items_payload,
-        "total": total_twins,
+        "total": len(items_payload),
         "generated_at": utc_now_iso(),
     }

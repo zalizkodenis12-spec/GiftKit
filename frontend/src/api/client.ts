@@ -7,6 +7,7 @@ import type {
   CollectionChartResponse,
   CreateSniperRulePayload,
   LiveSocketEvent,
+  NftOwnerResponse,
   OffersResponse,
   OverviewResponse,
   PortfolioItem,
@@ -439,6 +440,7 @@ export const api = {
   getScannerListings: (params?: {
     collection?: string;
     market?: string;
+    listing_mode?: 'onchain' | 'offchain';
     search?: string;
     model?: string;
     backdrop?: string;
@@ -467,6 +469,11 @@ export const api = {
   getScannerTraits: (collection = '') =>
     request<import('../types/api').ScannerTraitsResponse>(
       `/scanner/traits${toQuery({ collection })}`,
+    ),
+
+  getNftOwner: (shortName: string, number: number) =>
+    request<NftOwnerResponse>(
+      `/nft/owner/${encodeURIComponent(shortName)}/${number}`,
     ),
 
   getMarketOverview: () =>

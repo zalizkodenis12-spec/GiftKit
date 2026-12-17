@@ -385,10 +385,13 @@ class AnalyticsEngine:
         filters_map: dict[str, dict[str, list[dict[str, Any]]]],
         gg_stats: dict[str, dict[str, Any]],
         market: MarketName = "portals",
+        allow_unlisted: bool = False,
     ) -> AnalyzedListing | None:
         """Run full Fair Value, Rare Combo, Serial Bonus & Net Profit evaluation on a listing."""
-        price = round(to_float(raw.get("price"), 0.0), 2)
-        if price <= 0:
+        raw_price = round(to_float(raw.get("price"), 0.0), 2)
+        raw_status = str(raw.get("status") or "").strip().lower()
+        is_unlisted = allow_unlisted or raw_status == "unlisted"
+        if raw_price <= 0 and not is_unlisted:
             return None
 
         col_id = str(raw.get("collection_id") or "")
@@ -409,7 +412,7 @@ class AnalyticsEngine:
         collection_floor = (
             col.floor_price
             if col and col.floor_price > 0
-            else max(to_float(raw.get("floor_price"), price), 0.5)
+            else max(to_float(raw.get("floor_price"), raw_price), 0.5)
         )
         sales_24h = col.sales_24h if col else 25
         liq_score = col.liquidity_score if col else 62
@@ -491,18 +494,23 @@ class AnalyticsEngine:
                 )
             )
 
-        # Fair Value Quantitative Formula:
-        # Anchor to real collection floor + dampened model/backdrop premiums + nice number + rare combo + 24h trend
-        model_premium = max(0.0, model_floor - collection_floor) * 0.72
-        backdrop_premium = max(0.0, backdrop_floor - collection_floor) * 0.42
-        # Cap extreme illiquid trait outliers at 2.6x collection floor unless listing itself is high-tier
-        base_fair = collection_floor + min(model_premium, collection_floor * 1.8) + min(backdrop_premium, collection_floor * 0.9)
+        # For off-chain/unlisted items without an ask price, anchor to estimated model/collection floor
+        price = raw_price if raw_price > 0 else round(max(0.5, model_floor if model_floor > 0 else collection_floor), 2)
+
+        # Conservative Realistic Fair Value Quantitative Formula:
+        # Anchor tightly to real collection floor + dampened model/backdrop premiums so Fair Value
+        # never wildly inflates 2x-3x on average items.
+        model_premium_raw = max(0.0, model_floor - collection_floor) * 0.58
+        model_cap = collection_floor * (1.45 if (0 < model_rarity <= 0.5) else 1.05)
+        backdrop_premium_raw = max(0.0, backdrop_floor - collection_floor) * 0.28
+        backdrop_cap = collection_floor * 0.40
+        base_fair = collection_floor + min(model_premium_raw, model_cap) + min(backdrop_premium_raw, backdrop_cap)
 
         num_info = analyze_number_pattern(number)
         number_badge = num_info["number_badge"]
         number_pattern = num_info["number_pattern"]
         number_bonus_percent = float(num_info["number_bonus_percent"])
-        serial_bonus = number_bonus_percent / 100.0
+        serial_bonus = min(0.20, number_bonus_percent / 100.0)
 
         sym_info = analyze_symbol_trait(
             symbol_name=symbol_name,
@@ -514,22 +522,36 @@ class AnalyticsEngine:
         )
         symbol_badge = sym_info["symbol_badge"]
         symbol_bonus_percent = float(sym_info["symbol_bonus_percent"])
-        symbol_effective_bonus = max(symbol_rarity_bonus, symbol_bonus_percent / 100.0)
+        symbol_effective_bonus = min(0.08, max(symbol_rarity_bonus, symbol_bonus_percent / 100.0))
 
         is_combo, combo_label, combo_bonus = detect_rare_combo(
             model_name, backdrop_name, model_rarity, backdrop_rarity
         )
 
         trend_boost_percent, trend_label = trend_tracker.get_backdrop_boost(backdrop_name)
-        trend_bonus = trend_boost_percent / 100.0
+        trend_bonus = min(0.06, trend_boost_percent / 100.0)
 
-        total_multiplier = 1.0 + serial_bonus + combo_bonus + symbol_effective_bonus + trend_bonus
+        total_multiplier = min(1.38, 1.0 + serial_bonus + min(0.12, combo_bonus) + symbol_effective_bonus + trend_bonus)
         fair_value = round(base_fair * total_multiplier, 2)
         fair_value = max(fair_value, round(collection_floor, 2))
 
         item_id = str(raw.get("id") or f"{short_name}-{number}")
         effective_col_id = col.id if col else col_id
-        effective_tg_id = tg_id or f"{re.sub(r'[^A-Za-z0-9]', '', collection_name)}-{number}"
+        slug_base = re.sub(r"[^A-Za-z0-9]", "", collection_name) or short_name
+        effective_tg_id = tg_id if (tg_id and "-" in tg_id) else f"{slug_base}-{number}"
+        nft_url = f"https://t.me/nft/{effective_tg_id}"
+
+        raw_owner_obj = raw.get("owner") if isinstance(raw.get("owner"), dict) else {}
+        owner_address = (
+            str(raw.get("owner_address") or raw_owner_obj.get("address") or "").strip() or None
+        )
+        owner_username = (
+            str(raw.get("owner_username") or raw_owner_obj.get("username") or "").strip().lstrip("@") or None
+        )
+        if is_unlisted:
+            listing_status = "onchain_wallet" if owner_address else "offchain_profile"
+        else:
+            listing_status = "listed"
 
         # Cross-market prices & best sell venue with exact NFT deep-links
         mpoints = await multi_market.get_market_prices_for_collection(
@@ -626,7 +648,7 @@ class AnalyticsEngine:
             craft_tier = "RARE"
         is_crafted_flag = bool(raw.get("is_crafted") or raw.get("crafted") or (craft_tier in {"LEGENDARY", "EPIC"}))
 
-        return AnalyzedListing(
+        listing_obj = AnalyzedListing(
             id=item_id,
             tg_id=effective_tg_id,
             collection_id=effective_col_id,
@@ -670,15 +692,92 @@ class AnalyticsEngine:
             locked_until=locked_until_str,
             is_crafted=is_crafted_flag,
             craft_tier=craft_tier,
+            listing_status=listing_status,
+            owner_username=owner_username,
+            owner_address=owner_address,
+            nft_url=nft_url,
         )
+        self._compute_listing_pro_metrics(listing_obj)
+        return listing_obj
+
+    @staticmethod
+    def _compute_listing_pro_metrics(item: AnalyzedListing) -> None:
+        """Compute Overpay Indicator, Rent ROI, and 4 Resale Speed Tiers on an AnalyzedListing."""
+        if not item.nft_url:
+            slug_base = re.sub(r"[^A-Za-z0-9]", "", item.collection_name) or item.short_name
+            slug = item.tg_id if (item.tg_id and "-" in item.tg_id) else f"{slug_base}-{item.number}"
+            item.nft_url = f"https://t.me/nft/{slug}"
+
+        # 1. Overpay vs Model Floor
+        if item.model_floor > 0 and item.price > item.model_floor:
+            overpay_pct = min(9999.0, round(((item.price - item.model_floor) / item.model_floor) * 100.0, 1))
+        else:
+            overpay_pct = 0.0
+        item.overpay_model_percent = overpay_pct
+
+        if overpay_pct >= 15.0:
+            days_txt = "3–7 днів" if overpay_pct < 40.0 else "7–14 днів"
+            mono_suffix = " за монохром" if item.is_monochrome else ""
+            pct_str = ">999%" if overpay_pct >= 999.0 else f"+{overpay_pct:.0f}%"
+            item.overpay_warning = (
+                f"Увага: переплата {pct_str} до флора моделі{mono_suffix} "
+                f"— продаж може зайняти {days_txt}"
+            )
+        else:
+            item.overpay_warning = None
+
+        # 2. Realistic Telegram Gift Rent ROI (~1.75% daily, +0.2% for high liquidity or monochrome)
+        # Anchor rent to realistic market value (so troll 1B TON listings don't inflate daily rent)
+        market_anchor = max(item.fair_value, item.collection_floor, 0.5)
+        base_price = min(item.price, market_anchor * 1.35) if item.price > 0 else market_anchor
+        daily_rate = 0.0175 + (0.002 if (item.liquidity_score >= 75 or item.is_monochrome) else 0.0)
+        rent_daily = max(0.05, round(base_price * daily_rate, 2))
+        item.rent_daily_ton = rent_daily
+        payback_basis = item.price if (item.price > 0 and item.price <= market_anchor * 2.5) else base_price
+        item.rent_payback_days = max(14, int(round(payback_basis / max(rent_daily, 0.01))))
+
+        # 3. 4 Realistic Resale Speed Tiers
+        fee_pct = item.fee_percent if item.fee_percent is not None else 5.0
+        buy_basis = max(item.price, 0.01)
+        p_fast = round(max(0.2, max(item.collection_floor * 0.98, item.model_floor * 0.96)), 2)
+        p_fair = round(max(p_fast, item.fair_value), 2)
+        p_mid = round(item.fair_value * 1.15, 2)
+        p_max = round(item.fair_value * 1.30, 2)
+
+        tiers_spec = [
+            ("Швидкий продаж", p_fast, "1–4 год" if item.liquidity_score >= 65 else "2–8 год"),
+            ("Ринкова ціна (Fair Value)", p_fair, "12–24 год" if item.liquidity_score >= 60 else "1–2 дні"),
+            ("З націнкою (+15%)", p_mid, "3–7 днів"),
+            ("Максимум (+30%)", p_max, "7–14 днів"),
+        ]
+        resale_tiers: list[dict[str, Any]] = []
+        for label, tier_price, est_time in tiers_spec:
+            net_ton = round(tier_price * (1.0 - fee_pct / 100.0) - item.price, 2)
+            net_pct = round((net_ton / buy_basis) * 100.0, 1)
+            resale_tiers.append(
+                {
+                    "label": label,
+                    "price": tier_price,
+                    "net_profit_ton": net_ton,
+                    "net_profit_percent": net_pct,
+                    "est_time": est_time,
+                }
+            )
+        item.resale_estimates = resale_tiers
 
     @staticmethod
     def _recompute_listing_economics(item: AnalyzedListing, extra_bonus_percent: float) -> None:
         """Apply incremental Fair Value bonus (e.g. monochrome/harmony) and refresh profit/verdict."""
         if extra_bonus_percent <= 0.0:
+            AnalyticsEngine._compute_listing_pro_metrics(item)
             return
+        capped_bonus = min(12.0, extra_bonus_percent)
         old_fair = max(item.fair_value, 0.01)
-        new_fair = round(max(item.collection_floor, item.fair_value * (1.0 + extra_bonus_percent / 100.0)), 2)
+        max_fair_ceiling = max(item.collection_floor * 2.35, item.model_floor * 1.25)
+        new_fair = round(
+            min(max_fair_ceiling, max(item.collection_floor, item.fair_value * (1.0 + capped_bonus / 100.0))),
+            2,
+        )
         scale = new_fair / old_fair
         item.fair_value = new_fair
         item.best_sell_price = round(item.best_sell_price * scale, 2)
@@ -699,6 +798,8 @@ class AnalyticsEngine:
         else:
             item.verdict = "OVERPRICED"
             item.verdict_label = f"Переоцінено ({item.discount_percent:.0f}%)"
+
+        AnalyticsEngine._compute_listing_pro_metrics(item)
 
     async def _enrich_listings_with_visuals(
         self,
@@ -732,6 +833,8 @@ class AnalyticsEngine:
             if delta > 0.0:
                 applied_bonus[item.id] = target_inc
                 self._recompute_listing_economics(item, delta)
+            else:
+                self._compute_listing_pro_metrics(item)
 
         # Apply instant heuristic baseline to every item first so even if overall wait budget hits,
         # 100% of listings already have valid swatches, tags, harmony & comments!
@@ -975,6 +1078,7 @@ class AnalyticsEngine:
         show_locked: bool = True,
         visual_top_only: bool = False,
         nice_number_only: bool = False,
+        listing_mode: str = "onchain",
         sort: str = "discount_desc",
         limit: int = 50,
         offset: int = 0,
@@ -985,6 +1089,9 @@ class AnalyticsEngine:
         collections = await self.get_collections_summary(limit=250, force_refresh=force_refresh)
         col_by_id = {c.id: c for c in collections}
         col_by_short = {c.short_name: c for c in collections}
+
+        is_offchain = (listing_mode or "onchain").strip().lower() == "offchain"
+        portals_status = "unlisted" if is_offchain else "listed"
 
         clean_collection = (collection or "").strip().lower()
         clean_search = (search or "").strip()
@@ -999,18 +1106,23 @@ class AnalyticsEngine:
             for m in (market or "").split(",")
             if m.strip() and m.strip().lower() != "all"
         }
-        only_external = bool(wanted_markets) and wanted_markets.issubset({"mrkt", "tonnel", "getgems", "fragment"})
+        only_external = (
+            False
+            if is_offchain
+            else (bool(wanted_markets) and wanted_markets.issubset({"mrkt", "tonnel", "getgems", "fragment"}))
+        )
         mrkt_ready = bool(runtime_config.mrkt_init_data) or mrkt_client.has_pushed_snapshot()
-        want_mrkt = mrkt_ready and ((not wanted_markets) or ("mrkt" in wanted_markets))
-        want_tonnel = bool(runtime_config.tonnel_init_data) and ((not wanted_markets) or ("tonnel" in wanted_markets))
-        want_getgems = (not wanted_markets) or ("getgems" in wanted_markets)
-        want_fragment = (not wanted_markets) or ("fragment" in wanted_markets)
+        want_mrkt = (not is_offchain) and mrkt_ready and ((not wanted_markets) or ("mrkt" in wanted_markets))
+        want_tonnel = (not is_offchain) and bool(runtime_config.tonnel_init_data) and ((not wanted_markets) or ("tonnel" in wanted_markets))
+        want_getgems = (not is_offchain) and ((not wanted_markets) or ("getgems" in wanted_markets))
+        want_fragment = (not is_offchain) and ((not wanted_markets) or ("fragment" in wanted_markets))
 
         has_explicit_traits = bool((model or "").strip() or (backdrop or "").strip() or (symbol or "").strip())
 
         now = time.monotonic()
         use_global_cache = (
-            eff_offset == 0
+            not is_offchain
+            and eff_offset == 0
             and batch_limit <= 50
             and not clean_collection
             and not clean_search
@@ -1041,7 +1153,8 @@ class AnalyticsEngine:
             async with self._listings_lock:
                 now = time.monotonic()
                 if (
-                    eff_offset == 0
+                    not is_offchain
+                    and eff_offset == 0
                     and batch_limit <= 50
                     and not clean_collection
                     and not clean_search
@@ -1221,6 +1334,7 @@ class AnalyticsEngine:
                                             limit=per_lim,
                                             offset=eff_offset // len(targets),
                                             sort=portals_sort,
+                                            status=portals_status,
                                             collection_ids=col_id_param,
                                             search=portals_text_search,
                                             filter_by_models=mod_vals[0] if mod_vals else None,
@@ -1242,6 +1356,7 @@ class AnalyticsEngine:
                                             limit=per_lim,
                                             offset=eff_offset // len(targets),
                                             sort=portals_sort,
+                                            status=portals_status,
                                             collection_ids=col_id_param,
                                             search=portals_text_search,
                                             filter_by_models=m_v,
@@ -1263,6 +1378,7 @@ class AnalyticsEngine:
                                             limit=per_lim,
                                             offset=eff_offset // len(targets),
                                             sort=portals_sort,
+                                            status=portals_status,
                                             collection_ids=col_id_param,
                                             search=portals_text_search,
                                             filter_by_models=mod_vals[0] if mod_vals else None,
@@ -1293,6 +1409,7 @@ class AnalyticsEngine:
                                 limit=portals_fetch_limit,
                                 offset=eff_offset,
                                 sort=portals_sort,
+                                status=portals_status,
                                 collection_ids=col_id_param,
                                 search=portals_text_search,
                                 filter_by_models=filter_models,
@@ -1309,6 +1426,7 @@ class AnalyticsEngine:
                                 limit=60,
                                 offset=0,
                                 sort="price_asc" if portals_sort != "price_asc" else "listed_at_desc",
+                                status=portals_status,
                                 collection_ids=col_id_param,
                                 filter_by_models=mod_vals[0] if mod_vals else None,
                                 filter_by_backdrops=bg_vals[0] if bg_vals else None,
@@ -1330,6 +1448,7 @@ class AnalyticsEngine:
                                 limit=portals_fetch_limit,
                                 offset=0,
                                 sort=portals_sort,
+                                status=portals_status,
                                 collection_ids=col_id_param,
                                 filter_by_models=portals_text_search.title(),
                                 min_price=min_price,
@@ -1341,6 +1460,7 @@ class AnalyticsEngine:
                                     limit=portals_fetch_limit,
                                     offset=0,
                                     sort=portals_sort,
+                                    status=portals_status,
                                     collection_ids=col_id_param,
                                     filter_by_backdrops=portals_text_search.title(),
                                     min_price=min_price,
@@ -1490,9 +1610,17 @@ class AnalyticsEngine:
                     for raw in merged_raw:
                         raw_market = str(raw.get("market") or "portals").lower()
                         res = await self.analyze_raw_listing(
-                            raw, col_by_id, col_by_short, filters_map, gg_stats, market=raw_market
+                            raw,
+                            col_by_id,
+                            col_by_short,
+                            filters_map,
+                            gg_stats,
+                            market=raw_market,
+                            allow_unlisted=is_offchain,
                         )
                         if res:
+                            if is_offchain:
+                                res.listing_status = "onchain_wallet" if res.owner_address else "offchain_profile"
                             if used_fallback:
                                 res.is_live = False
                             analyzed.append(res)
@@ -1504,7 +1632,8 @@ class AnalyticsEngine:
                     )
 
                     if (
-                        eff_offset == 0
+                        not is_offchain
+                        and eff_offset == 0
                         and batch_limit <= 50
                         and not clean_collection
                         and not clean_search
@@ -1630,6 +1759,7 @@ class AnalyticsEngine:
         show_locked: bool = True,
         visual_top_only: bool = False,
         nice_number_only: bool = False,
+        listing_mode: str = "onchain",
         sort: str = "discount_desc",
         limit: int = 50,
         page: int = 0,
@@ -1657,6 +1787,7 @@ class AnalyticsEngine:
             show_locked=show_locked,
             visual_top_only=visual_top_only,
             nice_number_only=nice_number_only,
+            listing_mode=listing_mode,
             sort=sort,
             limit=batch_limit,
             offset=eff_offset,
@@ -1681,6 +1812,7 @@ class AnalyticsEngine:
         rare_combo_only: bool = False,
         visual_top_only: bool = False,
         nice_number_only: bool = False,
+        listing_mode: str = "onchain",
         sort: str = "discount_desc",
         limit: int = 40,
         offset: int = 0,
@@ -1701,6 +1833,7 @@ class AnalyticsEngine:
             rare_combo_only=rare_combo_only,
             visual_top_only=visual_top_only,
             nice_number_only=nice_number_only,
+            listing_mode=listing_mode,
             sort=sort,
             limit=limit,
             offset=offset,

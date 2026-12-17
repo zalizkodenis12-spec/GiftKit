@@ -83,6 +83,31 @@ export interface AnalyzedListing {
   locked_until?: string | null;
   is_crafted?: boolean;
   craft_tier?: string | null;
+  // Ownership, Overpay, Rent ROI & Resale Speed Pro Analytics
+  listing_status?: 'listed' | 'onchain_wallet' | 'offchain_profile' | 'offchain_hidden' | string;
+  owner_username?: string | null;
+  owner_address?: string | null;
+  nft_url?: string | null;
+  overpay_model_percent?: number;
+  overpay_warning?: string | null;
+  rent_daily_ton?: number;
+  rent_payback_days?: number;
+  resale_estimates?: Array<{
+    label: string;
+    price: number;
+    net_profit_ton: number;
+    net_profit_percent: number;
+    est_time: string;
+  }>;
+}
+
+export interface NftOwnerResponse {
+  slug: string;
+  owner_username?: string | null;
+  owner_name?: string | null;
+  owner_address?: string | null;
+  ownership_status: string;
+  nft_url: string;
 }
 
 export interface MarketOverviewDailyPoint {
@@ -722,6 +747,7 @@ declare global {
         requestFullscreen?: () => void;
         disableVerticalSwipes?: () => void;
         close?: () => void;
+        platform?: string;
         initData?: string;
         openTelegramLink?: (url: string) => void;
         openLink?: (url: string) => void;

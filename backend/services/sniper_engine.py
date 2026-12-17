@@ -179,6 +179,103 @@ def format_telegram_alert_html(listing: AnalyzedListing, rule_name: str = "Сн�
     )
 
 
+def format_arbitrage_alert_html(opp: Any) -> str:
+    """Format strictly zero-emoji Telegram HTML alert for Trigger 5 (Arbitrage >15%)."""
+    mode_tag = "DRY RUN" if runtime_config.dry_run else "LIVE"
+    col_name = html.escape(str(getattr(opp, "collection_name", "") or "Gift"))
+    num = int(getattr(opp, "number", 0) or 0)
+    title = f"{col_name} #{num}" if num > 0 else col_name
+    buy_mkt = html.escape(str(getattr(opp, "buy_market", "") or "").upper())
+    sell_mkt = html.escape(str(getattr(opp, "sell_market", "") or "").upper())
+    buy_price = float(getattr(opp, "buy_price", 0.0) or 0.0)
+    sell_price = float(getattr(opp, "sell_price", 0.0) or 0.0)
+    net_profit = float(getattr(opp, "net_profit_ton", 0.0) or 0.0)
+    roi_pct = float(getattr(opp, "roi_percent", 0.0) or 0.0)
+    liq = int(getattr(opp, "liquidity_score", 0) or 0)
+    model_name = str(getattr(opp, "model_name", "") or "").strip()
+    model_line = f"\nМодель: <b>{html.escape(model_name)}</b>" if model_name else ""
+
+    return (
+        f"<b>АРБІТРАЖ-ТРИГЕР [{mode_tag}]</b>\n"
+        f"Правило: <i>Арбітраж-тригер (&gt;15% чистий профіт)</i>\n\n"
+        f"<b>{title}</b>{model_line}\n"
+        f"Купити на <b>{buy_mkt}</b> за <b>{buy_price:.2f} TON</b> -&gt; "
+        f"Продати на <b>{sell_mkt}</b> за <b>{sell_price:.2f} TON</b> | "
+        f"Чистий профіт <b>+{net_profit:.2f} TON (+{roi_pct:.1f}%)</b>\n"
+        f"Ліквідність колекції: <b>{liq}/100</b>"
+    )
+
+
+def _detect_pro_trigger(listing: AnalyzedListing) -> tuple[str, str, str] | None:
+    """Evaluate the 4 live listing Pro 24/7 triggers; returns (trigger_key, rule_label, summary)."""
+    if not listing.is_live or listing.verdict == "OVERPRICED":
+        return None
+    real_floor = _real_collection_floor(listing)
+    if real_floor <= 0:
+        return None
+
+    # 1. Нижче флора (Помилка продавця): -10%+ below real collection floor
+    if (
+        listing.liquidity_score >= 40
+        and listing.price <= real_floor * 0.90
+        and listing.net_profit_ton >= 0.4
+    ):
+        below_pct = round((1.0 - listing.price / real_floor) * 100.0, 1)
+        return (
+            "below_floor",
+            f"Нижче флора (Помилка продавця · -{below_pct:.0f}%)",
+            f"-{below_pct:.0f}% від флора {real_floor:.2f} TON | Профіт +{listing.net_profit_ton:.2f} TON",
+        )
+
+    # 2. Рідкісна модель за ціною флору
+    model_attr = next((a for a in listing.attributes if a.type == "model"), None)
+    model_rar = float(model_attr.rarity_percent) if model_attr else 99.0
+    is_rare_model = (0 < model_rar <= 0.5) or (
+        0 < model_rar <= 1.0 and listing.model_floor >= real_floor * 1.35
+    )
+    if (
+        listing.liquidity_score >= 40
+        and is_rare_model
+        and listing.price <= real_floor * 1.10
+        and listing.net_profit_ton >= 0.3
+    ):
+        m_name = model_attr.value if model_attr else "Рідкісна модель"
+        return (
+            "rare_model_floor",
+            f"Рідкісна модель за ціною флору ({m_name} · {model_rar:.2f}%)",
+            f"Модель {m_name} ({model_rar:.2f}%, флор {listing.model_floor:.2f} TON) за {listing.price:.2f} TON | Профіт +{listing.net_profit_ton:.2f} TON",
+        )
+
+    # 3. Монохром-снайпер
+    if (
+        listing.is_monochrome
+        and listing.visual_score >= 6.5
+        and listing.price <= real_floor * 1.08
+        and listing.price < listing.fair_value
+        and listing.net_profit_ton >= 0.3
+    ):
+        return (
+            "monochrome_sniper",
+            f"Монохром-снайпер ({listing.visual_score:.1f}/10)",
+            f"Монохром {listing.visual_score:.1f}/10 біля флора {real_floor:.2f} TON | Fair Value {listing.fair_value:.2f} TON | Профіт +{listing.net_profit_ton:.2f} TON",
+        )
+
+    # 4. Топ-номер біля флора
+    if (
+        listing.number_bonus_percent >= 14.0
+        and listing.price <= real_floor * 1.12
+        and listing.net_profit_ton >= 0.3
+    ):
+        num_lbl = listing.number_pattern or listing.number_badge or f"#{listing.number}"
+        return (
+            "top_number_floor",
+            f"Топ-номер біля флора ({num_lbl})",
+            f"Номер #{listing.number} ({num_lbl}, +{listing.number_bonus_percent:.0f}%) біля флора {real_floor:.2f} TON | Профіт +{listing.net_profit_ton:.2f} TON",
+        )
+
+    return None
+
+
 class SniperEngine:
     """Evaluates live analyzed listings against active DB sniper rules."""
 
@@ -188,12 +285,19 @@ class SniperEngine:
         self._seen_keys: set[str] = set()
         self._last_rule_alert_ts: dict[int, float] = {}
         self._last_col_mistake_ts: dict[str, float] = {}
+        self._last_trigger_col_ts: dict[str, float] = {}
         self._send_tg_alert: Callable[..., Awaitable[bool]] | None = None
+        self._send_arb_alert: Callable[..., Awaitable[bool]] | None = None
 
     def register_telegram_sender(
         self, sender: Callable[..., Awaitable[bool]]
     ) -> None:
         self._send_tg_alert = sender
+
+    def register_arbitrage_sender(
+        self, sender: Callable[..., Awaitable[bool]]
+    ) -> None:
+        self._send_arb_alert = sender
 
     def start(self) -> None:
         if self._running:
@@ -443,65 +547,62 @@ class SniperEngine:
         triggered_rule_ids: set[int] = set()
         now_ts = time.time()
 
-        # --- CONTINUOUS FAT-FINGER / ULTRA-BELOW-FLOOR MISTAKE SNIPER ---
+        # --- PRO 24/7 LIVE SNIPER TRIGGERS (1-4: Below Floor, Rare Model, Monochrome, Top Number) ---
         mistake_ranges = runtime_config.mistake_ton_ranges
-        if runtime_config.mistake_sniper_enabled and mistake_ranges:
+        if runtime_config.mistake_sniper_enabled:
             try:
-                newest_batch, disc_batch = await asyncio.gather(
+                newest_batch, disc_batch, cheap_batch = await asyncio.gather(
                     analytics_engine.get_analyzed_listings(sort="newest", limit=50),
                     analytics_engine.get_analyzed_listings(sort="discount_desc", limit=50),
+                    analytics_engine.get_analyzed_listings(sort="price_asc", limit=50),
                 )
-                mistake_pool: dict[str, AnalyzedListing] = {}
-                for it in [*newest_batch, *disc_batch]:
-                    if it.id and it.id not in mistake_pool:
-                        mistake_pool[it.id] = it
+                pro_pool: dict[str, AnalyzedListing] = {}
+                for it in [*newest_batch, *disc_batch, *cheap_batch]:
+                    if it.id and it.id not in pro_pool:
+                        pro_pool[it.id] = it
 
-                # Rank by deepest real discount below real collection floor
-                ranked_mistakes = sorted(
-                    mistake_pool.values(),
+                # Rank by deepest real discount / net profit so strongest signals fire first
+                ranked_pro = sorted(
+                    pro_pool.values(),
                     key=lambda x: (
+                        x.net_profit_percent,
                         (1.0 - x.price / _real_collection_floor(x))
                         if _real_collection_floor(x) > 0
-                        else -999.0
+                        else -999.0,
                     ),
                     reverse=True,
                 )
 
-                for listing in ranked_mistakes:
-                    if not listing.is_live or listing.liquidity_score < 45 or listing.verdict == "OVERPRICED":
-                        continue
-                    matched_band = _price_in_ton_ranges(listing.price, mistake_ranges)
-                    if not matched_band:
-                        continue
-
-                    real_floor = _real_collection_floor(listing)
-                    if real_floor <= 0 or listing.price >= real_floor:
-                        continue
-                    below_floor_pct = round((1.0 - (listing.price / real_floor)) * 100.0, 1)
-                    # Strictly at least -12% BELOW the real collection floor + real net profit
-                    is_fat_finger = (
-                        listing.price <= real_floor * 0.88
-                        and below_floor_pct >= 12.0
-                        and listing.net_profit_ton >= 0.5
-                    )
-                    if not is_fat_finger:
+                pro_alerts_sent = 0
+                for listing in ranked_pro:
+                    # Respect optional TON band filter if user configured specific bands
+                    if mistake_ranges and not _price_in_ton_ranges(listing.price, mistake_ranges):
                         continue
 
-                    if now_ts - self._last_col_mistake_ts.get(listing.short_name, 0.0) < 1800.0:
+                    trig = _detect_pro_trigger(listing)
+                    if not trig:
+                        continue
+                    trig_key, rule_label, trig_summary = trig
+
+                    # Per-(trigger, collection) cooldown (30 min) so alerts stay high-signal & non-spammy
+                    cd_key = f"{trig_key}:{listing.short_name}"
+                    if now_ts - self._last_trigger_col_ts.get(cd_key, 0.0) < 1800.0:
                         continue
 
-                    dedup_key = f"mistake:{admin_uid}:{listing.tg_id or listing.id}"
+                    dedup_key = f"pro:{trig_key}:{admin_uid}:{listing.tg_id or listing.id}"
                     if dedup_key in self._seen_keys:
                         continue
                     if cloud_store.is_configured and await cloud_store.is_alert_seen(dedup_key):
                         self._seen_keys.add(dedup_key)
                         continue
+                    if len(self._seen_keys) > 2000:
+                        self._seen_keys.clear()
                     self._seen_keys.add(dedup_key)
+                    self._last_trigger_col_ts[cd_key] = now_ts
                     self._last_col_mistake_ts[listing.short_name] = now_ts
                     if cloud_store.is_configured:
                         await cloud_store.mark_alert_seen(dedup_key)
 
-                    rule_label = f"Помилка продавця · {matched_band} TON (-{below_floor_pct:.0f}% від флора)"
                     tg_html = format_telegram_alert_html(listing, rule_label)
                     tg_sent = False
                     if self._send_tg_alert:
@@ -510,15 +611,16 @@ class SniperEngine:
                         except TypeError:
                             tg_sent = await self._send_tg_alert(listing, rule_label)
                         except Exception as exc:
-                            logger.warning(f"Mistake sniper Telegram dispatch error: {exc}")
+                            logger.warning(f"Pro sniper Telegram dispatch error: {exc}")
 
+                    real_floor = _real_collection_floor(listing)
                     log_entry = await db.add_alert_log(
-                        alert_type="mistake_sniper",
+                        alert_type=f"pro_{trig_key}",
                         rule_id=None,
                         rule_name=rule_label,
                         listing_id=listing.id,
-                        title=f"Ультра-злив: {listing.collection_name} #{listing.number} за {listing.price} TON (флор {real_floor} TON)",
-                        summary=f"-{below_floor_pct:.0f}% від флора колекції | Профіт +{listing.net_profit_ton:.2f} TON",
+                        title=f"{listing.collection_name} #{listing.number} за {listing.price} TON (флор {real_floor:.2f} TON)",
+                        summary=trig_summary,
                         payload=listing.model_dump(),
                         telegram_html=tg_html,
                         telegram_sent=tg_sent,
@@ -526,12 +628,68 @@ class SniperEngine:
                     )
                     await ws_manager.broadcast("sniper_alert", log_entry)
                     triggered_alerts.append(log_entry)
-                    if len(triggered_alerts) >= 2:
+                    pro_alerts_sent += 1
+                    if pro_alerts_sent >= 3:
                         break
             except Exception as exc:
-                logger.debug(f"Mistake sniper sweep skipped: {exc}")
+                logger.debug(f"Pro live sniper sweep skipped: {exc}")
+
+            # --- TRIGGER 5: ARBITRAGE TRIGGER (>15% NET PROFIT) ---
+            try:
+                arb_opps = await analytics_engine.get_arbitrage_opportunities(limit=10)
+                for opp in arb_opps:
+                    if opp.roi_percent < 15.0 or opp.net_profit_ton < 0.8 or opp.liquidity_score < 45:
+                        continue
+                    cd_key = f"arbitrage:{opp.short_name}"
+                    if now_ts - self._last_trigger_col_ts.get(cd_key, 0.0) < 1800.0:
+                        continue
+                    dedup_key = f"arb:{admin_uid}:{opp.id}:{opp.buy_market}:{opp.sell_market}"
+                    if dedup_key in self._seen_keys:
+                        continue
+                    if cloud_store.is_configured and await cloud_store.is_alert_seen(dedup_key):
+                        self._seen_keys.add(dedup_key)
+                        continue
+                    self._seen_keys.add(dedup_key)
+                    self._last_trigger_col_ts[cd_key] = now_ts
+                    if cloud_store.is_configured:
+                        await cloud_store.mark_alert_seen(dedup_key)
+
+                    arb_html = format_arbitrage_alert_html(opp)
+                    tg_sent = False
+                    if self._send_arb_alert:
+                        try:
+                            tg_sent = await self._send_arb_alert(opp, arb_html, chat_id=admin_uid)
+                        except TypeError:
+                            tg_sent = await self._send_arb_alert(opp, arb_html)
+                        except Exception as exc:
+                            logger.warning(f"Arbitrage Telegram dispatch error: {exc}")
+
+                    arb_summary = (
+                        f"Купити на {opp.buy_market.upper()} за {opp.buy_price:.2f} TON -> "
+                        f"Продати на {opp.sell_market.upper()} за {opp.sell_price:.2f} TON | "
+                        f"Чистий профіт +{opp.net_profit_ton:.2f} TON (+{opp.roi_percent:.1f}%)"
+                    )
+                    log_entry = await db.add_alert_log(
+                        alert_type="arbitrage_sniper",
+                        rule_id=None,
+                        rule_name="Арбітраж-тригер (>15% чистий профіт)",
+                        listing_id=opp.listing_id or opp.id,
+                        title=f"Арбітраж: {opp.collection_name}{f' #{opp.number}' if opp.number else ''} (+{opp.roi_percent:.1f}%)",
+                        summary=arb_summary,
+                        payload=opp.model_dump(),
+                        telegram_html=arb_html,
+                        telegram_sent=tg_sent,
+                        user_id=admin_uid,
+                    )
+                    await ws_manager.broadcast("sniper_alert", log_entry)
+                    triggered_alerts.append(log_entry)
+                    break
+            except Exception as exc:
+                logger.debug(f"Arbitrage trigger sweep skipped: {exc}")
 
         if not rules:
+            if triggered_alerts and not IS_VERCEL:
+                await self._sync_with_remote_webapp(admin_uid, pushed_alerts=triggered_alerts)
             return triggered_alerts
 
         listings = await self._gather_candidates_for_rules(rules)

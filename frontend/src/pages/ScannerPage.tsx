@@ -59,6 +59,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const [hasMore, setHasMore] = useState(true);
 
   // Filters
+  const [listingMode, setListingMode] = useState<'onchain' | 'offchain'>('onchain');
   const [searchText, setSearchText] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [collection, setCollection] = useState('');
@@ -224,6 +225,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
       const listRes = await api.getScannerListings({
         collection: collection || undefined,
         market: marketParam,
+        listing_mode: listingMode,
         search: debouncedSearch || undefined,
         model: modelParam,
         backdrop: backdropParam,
@@ -277,6 +279,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   }, [
     collection,
     marketParam,
+    listingMode,
     debouncedSearch,
     modelParam,
     backdropParam,
@@ -302,6 +305,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
       const res = await api.getScannerListings({
         collection: collection || undefined,
         market: marketParam,
+        listing_mode: listingMode,
         search: debouncedSearch || undefined,
         model: modelParam,
         backdrop: backdropParam,
@@ -356,6 +360,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     hasMore,
     collection,
     marketParam,
+    listingMode,
     debouncedSearch,
     modelParam,
     backdropParam,
@@ -562,6 +567,59 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           </div>
         )}
       </section>
+
+      {/* Full-Width Oval On-chain / Off-chain Switcher */}
+      <div className="space-y-1.5">
+        <div
+          role="tablist"
+          aria-label="Режим сканера"
+          className="w-full rounded-full p-1 bg-white border border-[#E2E8F0] grid grid-cols-2 gap-1 shadow-[0_2px_8px_rgba(11,17,32,0.03)]"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={listingMode === 'onchain'}
+            onClick={() => {
+              if (listingMode === 'onchain') return;
+              haptic('light');
+              setItems([]);
+              itemsRef.current = [];
+              setListingMode('onchain');
+            }}
+            className={`h-9 text-xs font-extrabold rounded-full transition-all cursor-pointer ${
+              listingMode === 'onchain'
+                ? 'bg-[#0098EA] text-white shadow-[0_4px_12px_rgba(0,152,234,0.28)]'
+                : 'text-[#334155] hover:text-[#0B1120] hover:bg-[#F4F7FB]'
+            }`}
+          >
+            On-chain
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={listingMode === 'offchain'}
+            onClick={() => {
+              if (listingMode === 'offchain') return;
+              haptic('light');
+              setItems([]);
+              itemsRef.current = [];
+              setListingMode('offchain');
+            }}
+            className={`h-9 text-xs font-extrabold rounded-full transition-all cursor-pointer ${
+              listingMode === 'offchain'
+                ? 'bg-[#0098EA] text-white shadow-[0_4px_12px_rgba(0,152,234,0.28)]'
+                : 'text-[#334155] hover:text-[#0B1120] hover:bg-[#F4F7FB]'
+            }`}
+          >
+            Off-chain
+          </button>
+        </div>
+        {listingMode === 'offchain' && (
+          <p className="text-[11px] font-semibold text-[#64748B] text-center px-2">
+            Подарунки поза маркетами — відкрийте картку, щоб написати власнику напряму
+          </p>
+        )}
+      </div>
 
       {/* Filter Toolbar — Exact 4-Row User Layout */}
       <section className="ton-card rounded-2xl p-3 sm:p-3.5 space-y-2.5">
@@ -816,6 +874,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                 key={item.id}
                 item={item}
                 tonUsd={tonUsd}
+                offchainMode={listingMode === 'offchain'}
                 onSelect={onSelectListing}
               />
             ))}

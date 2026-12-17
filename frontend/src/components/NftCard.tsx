@@ -8,14 +8,37 @@ interface NftCardProps {
   item: AnalyzedListing;
   tonUsd: number;
   onSelect: (item: AnalyzedListing) => void;
+  statusPill?: string;
+  offchainMode?: boolean;
 }
 
-export const NftCard: React.FC<NftCardProps> = ({ item, tonUsd, onSelect }) => {
+export const NftCard: React.FC<NftCardProps> = ({
+  item,
+  tonUsd,
+  onSelect,
+  statusPill,
+  offchainMode,
+}) => {
   const marketMeta = getMarketMeta(item.market);
   const modelAttr = item.attributes?.find((a) => a.type === 'model');
   const backdropAttr = item.attributes?.find((a) => a.type === 'backdrop');
   const symbolAttr = item.attributes?.find((a) => a.type === 'symbol');
   const isProfitable = item.net_profit_ton >= 0;
+
+  const resolvedStatusPill =
+    statusPill ||
+    (offchainMode ||
+    item.listing_status === 'offchain_profile' ||
+    item.listing_status === 'offchain_hidden'
+      ? 'Off-chain'
+      : undefined);
+
+  const statusPillClass =
+    resolvedStatusPill === 'На продажі'
+      ? 'bg-[#0098EA] text-white border-[#0098EA]'
+      : resolvedStatusPill === 'Off-chain'
+        ? 'bg-[#E8F5FE]/95 text-[#0077C8] border-[#BAE3FC]'
+        : 'bg-white/95 text-[#334155] border-[#CBD5E1]';
 
   return (
     <button
@@ -59,6 +82,15 @@ export const NftCard: React.FC<NftCardProps> = ({ item, tonUsd, onSelect }) => {
         <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-lg text-[10px] font-bold tabular-nums bg-white/94 text-[#0B1120] border border-[#E2E8F0] backdrop-blur-md">
           #{item.number}
         </span>
+
+        {/* Optional Bottom-Right Status Pill (Off-chain / На продажі / On-chain) */}
+        {resolvedStatusPill && (
+          <span
+            className={`absolute bottom-2 right-2 px-2 py-0.5 rounded-lg text-[9.5px] font-extrabold border backdrop-blur-md shadow-xs ${statusPillClass}`}
+          >
+            {resolvedStatusPill}
+          </span>
+        )}
       </div>
 
       {/* Card Body — Clean & Minimal */}
@@ -81,6 +113,14 @@ export const NftCard: React.FC<NftCardProps> = ({ item, tonUsd, onSelect }) => {
               <span>Лікв. {item.liquidity_score}/100</span>
             )}
           </p>
+
+          {(offchainMode ||
+            item.listing_status === 'offchain_profile' ||
+            item.listing_status === 'offchain_hidden') && (
+            <p className="text-[10px] font-bold text-[#0077C8] truncate">
+              Off-chain · Написати власнику
+            </p>
+          )}
         </div>
 
         {/* Price & Valuation */}

@@ -84,6 +84,15 @@ class AnalyzedListing(BaseModel):
     locked_until: str | None = None
     is_crafted: bool = False
     craft_tier: str | None = None
+    listing_status: str = "listed"
+    owner_username: str | None = None
+    owner_address: str | None = None
+    nft_url: str | None = None
+    overpay_model_percent: float = 0.0
+    overpay_warning: str | None = None
+    rent_daily_ton: float = 0.0
+    rent_payback_days: int = 0
+    resale_estimates: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class CollectionSummary(BaseModel):

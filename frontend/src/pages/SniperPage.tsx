@@ -1137,14 +1137,24 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-                  {filteredTwins.map((item) => (
-                    <NftCard
-                      key={item.id}
-                      item={item}
-                      tonUsd={tonUsd}
-                      onSelect={onSelectListing}
-                    />
-                  ))}
+                  {filteredTwins.map((item) => {
+                    const twinStatusPill =
+                      item.listing_status === 'offchain_profile' ||
+                      item.listing_status === 'offchain_hidden'
+                        ? 'Off-chain'
+                        : item.listing_status === 'onchain_wallet'
+                          ? 'On-chain'
+                          : 'На продажі';
+                    return (
+                      <NftCard
+                        key={item.id}
+                        item={item}
+                        tonUsd={tonUsd}
+                        statusPill={twinStatusPill}
+                        onSelect={onSelectListing}
+                      />
+                    );
+                  })}
                 </div>
               )}
             </div>
