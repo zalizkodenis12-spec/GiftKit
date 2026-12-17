@@ -1103,9 +1103,6 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
               <span className="truncate">У портфель</span>
             </button>
           </div>
-          <p className="text-center text-[10px] font-bold text-[#94A3B8] pt-1 select-none">
-            Аналіз у @GiftKit_bot
-          </p>
         </div>
       </div>
     </div>
