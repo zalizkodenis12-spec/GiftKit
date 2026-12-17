@@ -949,6 +949,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                     type="button"
                     onClick={() => {
                       haptic('light');
+                      api.trackMarketClick(mp.market);
                       openExternalLink(rowUrl);
                     }}
                     className={`rounded-xl p-2.5 border text-left transition-colors cursor-pointer ${
@@ -1083,6 +1084,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
               type="button"
               onClick={() => {
                 haptic('light');
+                api.trackMarketClick(item.market);
                 openExternalLink(item.market_url || `https://t.me/nft/${item.tg_id}`);
               }}
               className="h-9 rounded-xl bg-[#F8FAFC] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
@@ -1101,6 +1103,9 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
               <span className="truncate">У портфель</span>
             </button>
           </div>
+          <p className="text-center text-[10px] font-bold text-[#94A3B8] pt-1 select-none">
+            Аналіз у @GiftKit_bot
+          </p>
         </div>
       </div>
     </div>

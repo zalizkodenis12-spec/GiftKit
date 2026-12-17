@@ -939,6 +939,22 @@ async def get_analytics_whales(limit: int = Query(default=12, ge=1, le=30)) -> d
     return {"events": [e.model_dump() for e in events]}
 
 
+@app.post("/api/analytics/track-click")
+async def track_market_click(request: Request, market: str = Query(default="portals")) -> dict[str, Any]:
+    """Track outgoing marketplace referral clicks & active users."""
+    m = (market or "portals").strip().lower()
+    uid = await _resolve_request_user_id(request)
+    await cloud_store.track_user_visit(uid)
+    await cloud_store.track_event(f"click_{m}")
+    return {"ok": True}
+
+
+@app.get("/api/admin/stats")
+async def get_admin_stats_endpoint(request: Request) -> dict[str, Any]:
+    """Return 24/7 user DAU/WAU & referral click analytics."""
+    return await cloud_store.get_admin_stats()
+
+
 @app.get("/api/analytics/market-overview")
 async def get_analytics_market_overview() -> dict[str, Any]:
     """Global Telegram Gifts market statistics & 30-day volume split across all 5 markets."""

@@ -155,5 +155,81 @@ class CloudStore:
         res = await self._command("EXISTS", f"giftkit:seen:{dedup_key}")
         return bool(res)
 
+    # --- 24/7 User & Referral Click Analytics (Upstash Redis + Local Memory Fallback) ---
+    _mem_users_all: set[str] = set()
+    _mem_users_day: dict[str, set[str]] = {}
+    _mem_events: dict[str, int] = {}
+
+    async def track_user_visit(self, user_id: str) -> None:
+        uid = str(user_id or "").strip()
+        if not uid:
+            return
+        import time as _t
+        today = _t.strftime("%Y-%m-%d", _t.gmtime())
+        self._mem_users_all.add(uid)
+        self._mem_users_day.setdefault(today, set()).add(uid)
+        if not self.is_configured:
+            return
+        await self._command("SADD", "giftkit:stats:users:all", uid)
+        await self._command("SADD", f"giftkit:stats:users:day:{today}", uid)
+        await self._command("EXPIRE", f"giftkit:stats:users:day:{today}", 86400 * 14)
+
+    async def track_event(self, event_name: str) -> None:
+        ev = str(event_name or "").strip().lower()
+        if not ev:
+            return
+        import time as _t
+        today = _t.strftime("%Y-%m-%d", _t.gmtime())
+        k = f"{ev}:{today}"
+        self._mem_events[k] = self._mem_events.get(k, 0) + 1
+        if not self.is_configured:
+            return
+        await self._command("INCR", f"giftkit:stats:ev:{k}")
+        await self._command("EXPIRE", f"giftkit:stats:ev:{k}", 86400 * 14)
+
+    async def get_admin_stats(self) -> dict[str, Any]:
+        import time as _t
+        now = _t.time()
+        today = _t.strftime("%Y-%m-%d", _t.gmtime(now))
+        yesterday = _t.strftime("%Y-%m-%d", _t.gmtime(now - 86400))
+        last_7_days = [_t.strftime("%Y-%m-%d", _t.gmtime(now - i * 86400)) for i in range(7)]
+        markets = ["portals", "tonnel", "mrkt", "getgems", "fragment"]
+
+        if self.is_configured:
+            total_users = int(await self._command("SCARD", "giftkit:stats:users:all") or 0)
+            dau_today = int(await self._command("SCARD", f"giftkit:stats:users:day:{today}") or 0)
+            dau_yesterday = int(await self._command("SCARD", f"giftkit:stats:users:day:{yesterday}") or 0)
+            wau_keys = [f"giftkit:stats:users:day:{d}" for d in last_7_days]
+            wau_res = await self._command("SUNION", *wau_keys)
+            wau_7d = len(wau_res) if isinstance(wau_res, list) else dau_today
+            xray_today = int(await self._command("GET", f"giftkit:stats:ev:xray:{today}") or 0)
+            scanner_today = int(await self._command("GET", f"giftkit:stats:ev:scanner:{today}") or 0)
+            clicks_today: dict[str, int] = {}
+            for m in markets:
+                clicks_today[m] = int(await self._command("GET", f"giftkit:stats:ev:click_{m}:{today}") or 0)
+        else:
+            total_users = len(self._mem_users_all)
+            dau_today = len(self._mem_users_day.get(today, set()))
+            dau_yesterday = len(self._mem_users_day.get(yesterday, set()))
+            wau_set: set[str] = set()
+            for d in last_7_days:
+                wau_set.update(self._mem_users_day.get(d, set()))
+            wau_7d = len(wau_set)
+            xray_today = self._mem_events.get(f"xray:{today}", 0)
+            scanner_today = self._mem_events.get(f"scanner:{today}", 0)
+            clicks_today = {m: self._mem_events.get(f"click_{m}:{today}", 0) for m in markets}
+
+        return {
+            "date": today,
+            "total_users": total_users,
+            "dau_today": dau_today,
+            "dau_yesterday": dau_yesterday,
+            "wau_7d": wau_7d,
+            "xray_today": xray_today,
+            "scanner_today": scanner_today,
+            "market_clicks_today": clicks_today,
+            "total_clicks_today": sum(clicks_today.values()),
+        }
+
 
 cloud_store = CloudStore()

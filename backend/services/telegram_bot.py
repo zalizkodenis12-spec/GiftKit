@@ -257,9 +257,40 @@ class TelegramBotService:
             )
             await message.answer(text, reply_markup=self._build_main_keyboard(tg_auth=tg_auth))
 
+        @router.message(Command("stats"))
+        async def cmd_stats(message: Message) -> None:
+            admin_uid = (runtime_config.tg_admin_chat_id or "").strip()
+            sender_uid = str(getattr(message.from_user, "id", "") or "").strip()
+            if admin_uid and sender_uid != admin_uid:
+                return
+            from backend.services.cloud_store import cloud_store
+            st = await cloud_store.get_admin_stats()
+            clicks = st.get("market_clicks_today") or {}
+            text = (
+                f"<b>GIFTKIT · СТАТИСТИКА ({st.get('date')})</b>\n\n"
+                f"Усього юзерів у базі: <b>{st.get('total_users', 0)}</b>\n"
+                f"Активних сьогодні (DAU): <b>{st.get('dau_today', 0)}</b>\n"
+                f"Активних вчора: <b>{st.get('dau_yesterday', 0)}</b>\n"
+                f"Активних за 7 днів (WAU): <b>{st.get('wau_7d', 0)}</b>\n\n"
+                f"<b>Активність сьогодні:</b>\n"
+                f"  - Перевірок X-Ray: <b>{st.get('xray_today', 0)}</b>\n"
+                f"  - Запитів Сканера: <b>{st.get('scanner_today', 0)}</b>\n\n"
+                f"<b>Переходи на маркети (реферальний трафік):</b>\n"
+                f"  - Portals: <b>{clicks.get('portals', 0)}</b>\n"
+                f"  - Tonnel: <b>{clicks.get('tonnel', 0)}</b>\n"
+                f"  - MRKT: <b>{clicks.get('mrkt', 0)}</b>\n"
+                f"  - Getgems: <b>{clicks.get('getgems', 0)}</b>\n"
+                f"  - Fragment: <b>{clicks.get('fragment', 0)}</b>\n"
+                f"  - Усього переходів: <b>{st.get('total_clicks_today', 0)}</b>"
+            )
+            await message.answer(text)
+
         @router.message(Command("xray"))
         async def cmd_xray(message: Message) -> None:
-            await self._resolve_and_upsert_tg_user(message.from_user)
+            uid = await self._resolve_and_upsert_tg_user(message.from_user)
+            from backend.services.cloud_store import cloud_store
+            await cloud_store.track_user_visit(uid)
+            await cloud_store.track_event("xray")
             parts = (message.text or "").split(maxsplit=1)
             if len(parts) < 2 or not parts[1].strip():
                 await message.answer(

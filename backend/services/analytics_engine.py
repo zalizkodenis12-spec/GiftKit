@@ -38,6 +38,7 @@ from backend.services.portals_client import (
     to_float,
     to_int,
 )
+from backend.services.referral import apply_referral_url
 from backend.services.tonnel_client import tonnel_client
 from backend.services.trend_tracker import trend_tracker
 from backend.services.visual_analyzer import analyze_number_pattern, analyze_symbol_trait, visual_analyzer
@@ -657,7 +658,7 @@ class AnalyticsEngine:
             number=number,
             photo_url=photo_url,
             market=market,
-            market_url=market_url,
+            market_url=apply_referral_url(market_url, market),
             price=price,
             collection_floor=round(collection_floor, 2),
             model_floor=round(model_floor, 2),

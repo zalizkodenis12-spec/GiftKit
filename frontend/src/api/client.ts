@@ -479,6 +479,12 @@ export const api = {
   getMarketOverview: () =>
     request<import('../types/api').MarketOverviewResponse>('/analytics/market-overview'),
 
+  trackMarketClick: (market: string) =>
+    fetch(`${API_BASE}/analytics/track-click?market=${encodeURIComponent(market)}`, {
+      method: 'POST',
+      keepalive: true,
+    }).catch(() => {}),
+
   getCollectionActivity: (shortName: string, timeframe = '7d', markets?: string) =>
     request<import('../types/api').CollectionActivityResponse>(
       `/analytics/collection/${encodeURIComponent(shortName)}/activity${toQuery({ timeframe, markets })}`,

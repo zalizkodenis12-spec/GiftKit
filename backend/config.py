@@ -62,6 +62,12 @@ class Settings(BaseSettings):
     TONNEL_INIT_DATA: str = ""
     GIFTSNIPER_API_KEY: str = ""
 
+    # Marketplace Referral Codes (auto-injected into all Buy / Market links)
+    PORTALS_REF_CODE: str = ""
+    TONNEL_REF_CODE: str = ""
+    MRKT_REF_CODE: str = ""
+    GETGEMS_REF_CODE: str = ""
+
     # Fat-Finger / Ultra-Below-Floor Mistake Sniper (24/7 continuous monitor)
     MISTAKE_SNIPER_ENABLED: bool = True
     MISTAKE_TON_RANGES: str = "1-100,100-250,250-500,500-1000,1000+"
@@ -112,6 +118,10 @@ SETTINGS_KEYS: dict[str, tuple[str, type]] = {
     "mrkt_init_data": ("MRKT_INIT_DATA", str),
     "tonnel_init_data": ("TONNEL_INIT_DATA", str),
     "giftsniper_api_key": ("GIFTSNIPER_API_KEY", str),
+    "portals_ref_code": ("PORTALS_REF_CODE", str),
+    "tonnel_ref_code": ("TONNEL_REF_CODE", str),
+    "mrkt_ref_code": ("MRKT_REF_CODE", str),
+    "getgems_ref_code": ("GETGEMS_REF_CODE", str),
     "mistake_sniper_enabled": ("MISTAKE_SNIPER_ENABLED", bool),
     "mistake_ton_ranges": ("MISTAKE_TON_RANGES", str),
     "gemini_api_key": ("GEMINI_API_KEY", str),
