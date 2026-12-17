@@ -17,6 +17,7 @@ from backend.services import auth_service
 from backend.services.analytics_engine import analytics_engine
 from backend.services.auth_service import DEFAULT_ADMIN_USER_ID
 from backend.services.cloud_store import cloud_store
+from backend.services.portals_client import portals_client
 from backend.services.visual_analyzer import visual_analyzer
 from backend.services.ws_manager import ws_manager
 
@@ -285,10 +286,51 @@ class SniperEngine:
         self._last_rule_alert_ts: dict[int, float] = {}
         self._last_col_mistake_ts: dict[str, float] = {}
         self._last_trigger_col_ts: dict[str, float] = {}
+        self._known_collections: set[str] = set()
+        self._bought_ids: set[str] = set()
         self._daily_alert_day: str = ""
         self._daily_alert_count: int = 0
         self._send_tg_alert: Callable[..., Awaitable[bool]] | None = None
         self._send_arb_alert: Callable[..., Awaitable[bool]] | None = None
+
+    async def _check_new_collection_drops(self, admin_uid: str) -> None:
+        """Detect brand-new Telegram Gift collections 24/7 and push instant notification."""
+        try:
+            cols = await analytics_engine.get_collections_summary(limit=250)
+            if not cols:
+                return
+            current_slugs = {c.short_name for c in cols if c.short_name}
+            if not self._known_collections:
+                self._known_collections = set(current_slugs)
+                return
+            new_slugs = current_slugs - self._known_collections
+            if not new_slugs:
+                return
+            self._known_collections.update(new_slugs)
+            for c in cols:
+                if c.short_name not in new_slugs:
+                    continue
+                dedup_key = f"new_col_drop:{c.short_name}"
+                if cloud_store.is_configured and await cloud_store.is_alert_seen(dedup_key):
+                    continue
+                if cloud_store.is_configured:
+                    await cloud_store.mark_alert_seen(dedup_key)
+                msg = (
+                    f"<b>НОВИЙ ДРОП КОЛЕКЦІЇ В TELEGRAM</b>\n\n"
+                    f"Колекція: <b>{html.escape(c.name)}</b>\n"
+                    f"Стартовий флор: <b>{c.floor_price} TON</b>\n"
+                    f"Тираж: <b>{c.supply:,}</b> | На продажі: <b>{c.listed_count:,}</b>\n"
+                    f"Відкрийте GiftKit Сканер, щоб переглянути перші лоти."
+                )
+                bot_token = runtime_config.tg_bot_token or base_settings.tg_bot_token
+                if bot_token and admin_uid:
+                    async with httpx.AsyncClient(timeout=8.0) as client:
+                        await client.post(
+                            f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                            json={"chat_id": admin_uid, "text": msg, "parse_mode": "HTML"},
+                        )
+        except Exception as exc:
+            logger.debug(f"New collection drop check skipped: {exc}")
 
     async def _get_today_alert_count(self, user_id: str) -> int:
         today = time.strftime("%Y-%m-%d", time.gmtime())
@@ -565,6 +607,9 @@ class SniperEngine:
         triggered_rule_ids: set[int] = set()
         now_ts = time.time()
 
+        # 24/7 New Telegram Gift Collection Drop Check
+        await self._check_new_collection_drops(admin_uid)
+
         # Strict daily cap: maximum 20 genuinely killer alerts per day (0 spam!)
         daily_sent_so_far = await self._get_today_alert_count(admin_uid)
         if daily_sent_so_far >= MAX_DAILY_ALERTS:
@@ -776,42 +821,50 @@ class SniperEngine:
                 if cloud_store.is_configured:
                     await cloud_store.mark_alert_seen(dedup_key)
 
-                # Check risk guard if autobuy mode
+                # Check risk guard & execute real/dry-run Portals order if autobuy mode
                 autobuy_note = ""
                 if rule["mode"] == "autobuy":
                     today_spent = await db.get_today_spent_ton(user_id=rule_uid)
-                    if listing.price > runtime_config.max_single_buy_ton:
+                    if listing.id in self._bought_ids:
+                        autobuy_note = " [Автовикуп пропущено: лот вже оброблявся]"
+                    elif listing.price > runtime_config.max_single_buy_ton:
                         autobuy_note = f" [Автовикуп пропущено: перевищено ліміт угоди {runtime_config.max_single_buy_ton} TON]"
                     elif today_spent + listing.price > runtime_config.daily_limit_ton:
                         autobuy_note = f" [Автовикуп пропущено: денний ліміт {runtime_config.daily_limit_ton} TON]"
+                    elif listing.market.lower() != "portals":
+                        autobuy_note = f" [Автовикуп підтримує Portals — для {listing.market.upper()} тисніть кнопку швидкої покупки]"
                     else:
-                        await db.record_trade(
-                            listing.id,
-                            listing.short_name,
-                            listing.price,
-                            runtime_config.dry_run,
-                            user_id=rule_uid,
-                        )
-                        await db.create_portfolio_item(
-                            {
-                                "tg_id": listing.tg_id,
-                                "collection_name": listing.collection_name,
-                                "short_name": listing.short_name,
-                                "number": listing.number,
-                                "photo_url": listing.photo_url,
-                                "buy_price": listing.price,
-                                "listed_price": round(max(listing.fair_value * 0.96, listing.price * 1.15), 2),
-                                "market": listing.best_sell_market,
-                                "auto_undercut_enabled": True,
-                                "undercut_mode": "notify",
-                                "min_price_guard": round(listing.price * 1.07, 2),
-                                "undercut_step": 0.05,
-                                "status": "listed",
-                            },
-                            user_id=rule_uid,
-                        )
-                        mode_lbl = "DRY RUN симуляція" if runtime_config.dry_run else "LIVE ордер"
-                        autobuy_note = f" [Автовикуп: {mode_lbl} — додано в портфель]"
+                        self._bought_ids.add(listing.id)
+                        buy_res = await portals_client.buy_nft(listing.id, listing.price)
+                        if buy_res.get("ok"):
+                            await db.record_trade(
+                                listing.id,
+                                listing.short_name,
+                                listing.price,
+                                runtime_config.dry_run,
+                                user_id=rule_uid,
+                            )
+                            await db.create_portfolio_item(
+                                {
+                                    "tg_id": listing.tg_id,
+                                    "collection_name": listing.collection_name,
+                                    "short_name": listing.short_name,
+                                    "number": listing.number,
+                                    "photo_url": listing.photo_url,
+                                    "buy_price": listing.price,
+                                    "listed_price": round(max(listing.fair_value * 0.96, listing.price * 1.15), 2),
+                                    "market": listing.best_sell_market,
+                                    "auto_undercut_enabled": True,
+                                    "undercut_mode": "notify",
+                                    "min_price_guard": round(listing.price * 1.07, 2),
+                                    "undercut_step": 0.05,
+                                    "status": "listed",
+                                },
+                                user_id=rule_uid,
+                            )
+                            autobuy_note = f" [Автовикуп: {buy_res.get('message')} — додано в портфель]"
+                        else:
+                            autobuy_note = f" [Автовикуп: {buy_res.get('message')}]"
 
                 tg_html = format_telegram_alert_html(listing, rule["name"])
                 tg_sent = False

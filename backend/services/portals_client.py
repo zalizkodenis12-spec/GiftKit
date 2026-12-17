@@ -613,6 +613,84 @@ class PortalsClient:
             return data
         return None
 
+    async def buy_nft(self, nft_id: str, expected_price: float) -> dict[str, Any]:
+        """Execute (or DRY-RUN simulate) an instant Portals market purchase with strict slippage guard."""
+        if runtime_config.dry_run:
+            return {
+                "ok": True,
+                "mode": "dry_run",
+                "status": "simulated",
+                "nft_id": nft_id,
+                "price": expected_price,
+                "message": "DRY RUN симуляція — ордер зафіксовано без списання TON",
+            }
+        headers = self._auth_headers()
+        if not headers:
+            return {
+                "ok": False,
+                "mode": "live",
+                "status": "auth_required",
+                "nft_id": nft_id,
+                "price": expected_price,
+                "message": "Потрібен Portals initData у Налаштуваннях для LIVE автовикупу",
+            }
+        try:
+            client = self._get_client()
+            payload = {
+                "nft_details": [
+                    {
+                        "id": str(nft_id),
+                        "price": f"{float(expected_price):.2f}",
+                    }
+                ]
+            }
+            resp = await client.post(
+                "/nfts/buy",
+                json=payload,
+                headers={"Accept": "application/json", "Content-Type": "application/json", **headers},
+            )
+            if resp.status_code in {200, 201}:
+                return {
+                    "ok": True,
+                    "mode": "live",
+                    "status": "executed",
+                    "nft_id": nft_id,
+                    "price": expected_price,
+                    "response": resp.json() if resp.content else {},
+                    "message": f"LIVE куплено на Portals за {expected_price:.2f} TON",
+                }
+            detail = (resp.text or "")[:180]
+            if resp.status_code in {401, 403}:
+                st = "auth_expired"
+                msg = "Сесія Portals initData прострочена — оновіть у Налаштуваннях"
+            elif resp.status_code == 402 or "balance" in detail.lower() or "insufficient" in detail.lower():
+                st = "insufficient_balance"
+                msg = "Недостатньо TON на балансі Portals для автовикупу"
+            elif resp.status_code in {404, 409, 410}:
+                st = "already_sold"
+                msg = "Лот вже викуплений іншим трейдером або ціна змінилася"
+            else:
+                st = f"http_{resp.status_code}"
+                msg = f"Portals повернув HTTP {resp.status_code}"
+            return {
+                "ok": False,
+                "mode": "live",
+                "status": st,
+                "nft_id": nft_id,
+                "price": expected_price,
+                "message": msg,
+            }
+        except Exception as exc:
+            logger.warning(f"Portals buy_nft error for {nft_id}: {exc}")
+            return {
+                "ok": False,
+                "mode": "live",
+                "status": "error",
+                "nft_id": nft_id,
+                "price": expected_price,
+                "message": f"Помилка ордера: {exc}",
+            }
+
     @staticmethod
     def _fallback_collections() -> list[dict[str, Any]]:
         """Emergency fallback only if Portals is completely unreachable on cold start."""

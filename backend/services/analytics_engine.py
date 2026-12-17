@@ -1657,6 +1657,23 @@ class AnalyticsEngine:
             items = [i for i in items if i.short_name == clean_collection_eff]
         if target_number is not None:
             items = [i for i in items if i.number == target_number]
+            # Direct 18.9M Telegram NFT fallback: if exact #number isn't in Portals page, fetch live from t.me/nft/{Slug}-{Number}
+            if not items and clean_collection_eff and eff_offset == 0:
+                try:
+                    col_label = col_display_name or clean_collection_eff
+                    xray_res = await self.xray_lookup(f"{col_label} #{target_number}")
+                    if xray_res and xray_res.get("item"):
+                        found_item = xray_res["item"]
+                        if isinstance(found_item, dict):
+                            found_item = AnalyzedListing(**found_item)
+                        if is_offchain and found_item.listing_status == "listed":
+                            found_item.listing_status = (
+                                "onchain_wallet" if found_item.owner_address else "offchain_profile"
+                            )
+                        items = [found_item]
+                        total_available = 1
+                except Exception as exc:
+                    logger.debug(f"Direct t.me/nft fallback skipped for #{target_number}: {exc}")
         elif clean_search:
             tokens = [t for t in re.split(r"[\s#,]+", clean_search.lower()) if t]
             if tokens:
