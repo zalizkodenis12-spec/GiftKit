@@ -321,12 +321,13 @@ export const App: React.FC = () => {
   const { connected: wsConnected } = useLiveSocket(handleWsEvent);
 
   // Serverless auto-refresh fallback (e.g. Vercel where WebSockets aren't persistent)
+  // Auto-refresh floors, collections, and TON price every 5 minutes (60s when WS offline)
   useEffect(() => {
-    if (wsConnected) return;
+    const intervalMs = wsConnected ? 300000 : 60000;
     const timer = window.setInterval(() => {
       loadOverview();
       loadCollections();
-    }, 45000);
+    }, intervalMs);
     return () => window.clearInterval(timer);
   }, [wsConnected, loadOverview, loadCollections]);
 

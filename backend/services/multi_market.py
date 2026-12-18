@@ -15,6 +15,7 @@ from backend.models import MarketPricePoint
 from backend.services.getgems_client import KNOWN_GIFT_COLLECTION_ADDRESSES, getgems_client
 from backend.services.mrkt_client import mrkt_client
 from backend.services.portals_client import is_valid_uuid, portals_client, to_float
+from backend.services.referral import build_portals_url
 from backend.services.tonnel_client import tonnel_client
 
 MARKET_FEES: dict[str, float] = {
@@ -90,13 +91,13 @@ class MultiMarketAggregator:
 
         points: list[MarketPricePoint] = []
 
-        # 1. Portals (LIVE) — official Telegram Mini App deep-link format
+        # 1. Portals (LIVE) — official t.me/portals/market deep-link with referral code
         if is_valid_uuid(item_id):
-            portals_url = f"https://t.me/portals_market_bot/market?startapp=gift_{item_id}"
+            portals_url = build_portals_url(item_id=item_id)
         elif is_valid_uuid(col_id):
-            portals_url = f"https://t.me/portals_market_bot/market?startapp=collection-{col_id}"
+            portals_url = build_portals_url(collection_id=col_id)
         else:
-            portals_url = "https://t.me/portals_market_bot/market"
+            portals_url = build_portals_url()
 
         points.append(
             MarketPricePoint(

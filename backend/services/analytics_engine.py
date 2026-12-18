@@ -38,7 +38,7 @@ from backend.services.portals_client import (
     to_float,
     to_int,
 )
-from backend.services.referral import apply_referral_url
+from backend.services.referral import apply_referral_url, build_portals_url
 from backend.services.tonnel_client import tonnel_client
 from backend.services.trend_tracker import trend_tracker
 from backend.services.visual_analyzer import analyze_number_pattern, analyze_symbol_trait, visual_analyzer
@@ -608,9 +608,9 @@ class AnalyticsEngine:
             market_url = explicit_market_url
         elif market == "portals":
             if is_valid_uuid(item_id):
-                market_url = f"https://t.me/portals_market_bot/market?startapp=gift_{item_id}"
+                market_url = build_portals_url(item_id=item_id)
             elif is_valid_uuid(effective_col_id):
-                market_url = f"https://t.me/portals_market_bot/market?startapp=collection-{effective_col_id}"
+                market_url = build_portals_url(collection_id=effective_col_id)
             else:
                 market_url = f"https://t.me/nft/{effective_tg_id}"
         elif market == "fragment":
@@ -2151,7 +2151,7 @@ class AnalyticsEngine:
                 col_id=col.id,
             )
             market_url = (
-                f"https://t.me/portals_market_bot/market?startapp=collection-{col.id}"
+                build_portals_url(collection_id=col.id)
                 if is_valid_uuid(col.id)
                 else f"https://nft.fragment.com/collection/{col.short_name}"
             )

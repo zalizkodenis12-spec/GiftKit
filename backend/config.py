@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     GIFTSNIPER_API_KEY: str = ""
 
     # Marketplace Referral Codes (auto-injected into all Buy / Market links)
-    PORTALS_REF_CODE: str = ""
+    PORTALS_REF_CODE: str = "pjahplje"
     TONNEL_REF_CODE: str = ""
     MRKT_REF_CODE: str = ""
     GETGEMS_REF_CODE: str = ""

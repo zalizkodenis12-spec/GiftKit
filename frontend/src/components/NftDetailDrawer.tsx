@@ -197,6 +197,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
     item.collection_floor * 0.9 ||
     item.price * 0.85
   ).toFixed(1);
+  const isOffchain = Boolean(item.listing_status && item.listing_status !== 'listed');
   const offerText = `Привіт! Цікавить твій подарунок ${item.collection_name} #${item.number}${
     modelName ? ` (${modelName})` : ''
   }. Готовий швидко купити за ${suggestedOffer} TON через офіційний маркет (Portals / Fragment). Якщо цікаво — напиши!`;
@@ -426,6 +427,23 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 {resolvedStatus.label}
               </span>
             </div>
+
+            {isOffchain && (
+              <div className="grid grid-cols-2 gap-2 pt-1 tabular-nums">
+                <div className="rounded-xl p-2 bg-[#F8FAFC] border border-[#E2E8F0]">
+                  <p className="text-[9.5px] font-bold text-[#64748B]">Офер власнику (викуп)</p>
+                  <p className="text-xs font-extrabold text-[#0077C8]">
+                    ~{suggestedOffer} TON
+                  </p>
+                </div>
+                <div className="rounded-xl p-2 bg-[#E8F5FE]/65 border border-[#BAE3FC]">
+                  <p className="text-[9.5px] font-bold text-[#64748B]">Очікуваний продаж</p>
+                  <p className="text-xs font-extrabold text-[#0B1120]">
+                    ~{formatTon(item.fair_value || item.collection_floor)} TON
+                  </p>
+                </div>
+              </div>
+            )}
 
             {cleanOwnerUsername ? (
               <div className="flex items-center gap-2">
@@ -1041,68 +1059,132 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
 
         {/* Sticky Bottom Action Bar */}
         <div className="bg-white border-t border-[#E2E8F0] px-3.5 sm:px-4 py-3 shrink-0 space-y-2">
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={() => handleAction('buy', onBuy)}
-              className="ton-btn-primary h-11 rounded-xl font-bold text-[12.5px] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-            >
-              <ShoppingCart className="w-4 h-4" />
-              <span>
-                {busyAction === 'buy'
-                  ? 'Виконання...'
-                  : `Купити (${dryRun ? 'DRY' : 'LIVE'})`}
-              </span>
-            </button>
+          {isOffchain ? (
+            <>
+              {cleanOwnerUsername ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic('medium');
+                    openExternalLink(
+                      `https://t.me/${cleanOwnerUsername}?text=${encodeURIComponent(offerText)}`,
+                    );
+                  }}
+                  className="w-full ton-btn-primary h-11 rounded-xl font-bold text-[12.5px] flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Написати власнику (@{cleanOwnerUsername})</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCopyOfferTemplate}
+                  className="w-full ton-btn-primary h-11 rounded-xl font-bold text-[12.5px] flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {offerCopied ? (
+                    <>
+                      <Check className="w-4 h-4 shrink-0" />
+                      <span>Текст оферу скопійовано</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4 shrink-0" />
+                      <span>Копіювати текст оферу (~{suggestedOffer} TON)</span>
+                    </>
+                  )}
+                </button>
+              )}
 
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={() => handleAction('offer', onMakeOffer)}
-              className="ton-btn-primary h-11 rounded-xl font-bold text-[12.5px] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-            >
-              <Zap className="w-4 h-4" />
-              <span>{busyAction === 'offer' ? 'Надсилаємо...' : 'Поставити офер'}</span>
-            </button>
-          </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic('light');
+                    openExternalLink(resolvedNftUrl);
+                  }}
+                  className="h-9 rounded-xl bg-[#F8FAFC] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
+                  <span className="truncate">Відкрити в Telegram</span>
+                </button>
 
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                haptic('light');
-                openExternalLink(`https://t.me/nft/${item.tg_id}`);
-              }}
-              className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-              <span className="truncate">Профіль</span>
-            </button>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => handleAction('portfolio', onAddPortfolio)}
+                  className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                >
+                  <Briefcase className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
+                  <span className="truncate">У портфель</span>
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => handleAction('buy', onBuy)}
+                  className="ton-btn-primary h-11 rounded-xl font-bold text-[12.5px] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <ShoppingCart className="w-4 h-4" />
+                  <span>
+                    {busyAction === 'buy'
+                      ? 'Виконання...'
+                      : `Купити (${dryRun ? 'DRY' : 'LIVE'})`}
+                  </span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                haptic('light');
-                api.trackMarketClick(item.market);
-                openExternalLink(item.market_url || `https://t.me/nft/${item.tg_id}`);
-              }}
-              className="h-9 rounded-xl bg-[#F8FAFC] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-              <span className="truncate">Відкрити на маркеті</span>
-            </button>
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => handleAction('offer', onMakeOffer)}
+                  className="ton-btn-primary h-11 rounded-xl font-bold text-[12.5px] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                >
+                  <Zap className="w-4 h-4" />
+                  <span>{busyAction === 'offer' ? 'Надсилаємо...' : 'Поставити офер'}</span>
+                </button>
+              </div>
 
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={() => handleAction('portfolio', onAddPortfolio)}
-              className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
-            >
-              <Briefcase className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-              <span className="truncate">У портфель</span>
-            </button>
-          </div>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic('light');
+                    openExternalLink(`https://t.me/nft/${item.tg_id}`);
+                  }}
+                  className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
+                  <span className="truncate">Профіль</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic('light');
+                    api.trackMarketClick(item.market);
+                    openExternalLink(item.market_url || `https://t.me/nft/${item.tg_id}`);
+                  }}
+                  className="h-9 rounded-xl bg-[#F8FAFC] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
+                  <span className="truncate">Відкрити на маркеті</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={() => handleAction('portfolio', onAddPortfolio)}
+                  className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                >
+                  <Briefcase className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
+                  <span className="truncate">У портфель</span>
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

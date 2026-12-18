@@ -14,6 +14,7 @@ from typing import Any
 
 from backend.services.giftsniper_client import giftsniper_client
 from backend.services.portals_client import gift_photo_url, portals_client, to_float, to_int
+from backend.services.referral import build_portals_url
 from backend.services.twins_engine import BACKDROP_HEX_PALETTE
 
 _GS_OVERVIEW_CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "gs_overview_cache.json"
@@ -477,7 +478,7 @@ async def get_collection_activity(
                     "ts": int(now_ts),
                     "time_ago": "щойно",
                     "locked_until": None,
-                    "url": f"https://t.me/portals_market_bot/market?startapp=gift_{r.get('id', '')}",
+                    "url": build_portals_url(item_id=str(r.get("id") or "")),
                     "photo_url": str(r.get("photo_url") or gift_photo_url(clean_short, num)),
                 }
             )

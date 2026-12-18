@@ -760,6 +760,14 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
           <span className="text-xs font-extrabold text-[#0B1120] tabular-nums truncate">
             {(() => {
+              if (listingMode === 'offchain' && !debouncedSearch && activeProFiltersCount === 0) {
+                const offchainPool = selectedCollectionObj
+                  ? Math.max(0, (selectedCollectionObj.supply || 0) - (selectedCollectionObj.listed_count || 0))
+                  : collections.reduce((acc, c) => acc + Math.max(0, (c.supply || 0) - (c.listed_count || 0)), 0);
+                if (offchainPool > filteredItems.length) {
+                  return `Показано ${filteredItems.length.toLocaleString('uk-UA')} із ${offchainPool.toLocaleString('uk-UA')} Off-chain`;
+                }
+              }
               const realTotal = Math.max(
                 totalAvailable,
                 selectedCollectionObj && !debouncedSearch && activeProFiltersCount === 0 && effectiveMarkets.length === 0
@@ -767,9 +775,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   : 0,
               );
               if (realTotal > filteredItems.length) {
-                return `Показано ${filteredItems.length.toLocaleString('uk-UA')} із ${realTotal.toLocaleString('uk-UA')} на продажі`;
+                return `Показано ${filteredItems.length.toLocaleString('uk-UA')} із ${realTotal.toLocaleString('uk-UA')} ${
+                  listingMode === 'offchain' ? 'Off-chain' : 'на продажі'
+                }`;
               }
-              return `${filteredItems.length.toLocaleString('uk-UA')} лотів`;
+              return `${filteredItems.length.toLocaleString('uk-UA')} ${listingMode === 'offchain' ? 'Off-chain' : 'лотів'}`;
             })()}
           </span>
 
