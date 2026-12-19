@@ -74,8 +74,12 @@ class TonnelClient:
         init_data = (runtime_config.tonnel_init_data or "").strip()
         if not init_data:
             return None
+        if time.monotonic() < getattr(self, "_paused_until", 0.0):
+            return None
 
         async with self._lock:
+            if time.monotonic() < getattr(self, "_paused_until", 0.0):
+                return None
             now = time.monotonic()
             wait = self._min_interval - (now - self._last_req_ts)
             if wait > 0:
@@ -90,8 +94,11 @@ class TonnelClient:
                     self.last_live_ok = True
                     self.last_error = ""
                     return resp.json()
+                if resp.status_code == 403:
+                    # Tonnel is behind Cloudflare / migrated to MRKT — pause 10 min to avoid spam & latency
+                    self._paused_until = time.monotonic() + 600.0
                 self.last_error = f"Tonnel HTTP {resp.status_code}"
-                logger.debug(f"Tonnel {path} HTTP {resp.status_code}")
+                logger.debug(f"Tonnel {path} HTTP {resp.status_code} (paused 10m)")
             except Exception as exc:
                 self.last_error = str(exc)
                 logger.debug(f"Tonnel {path} error: {exc}")
