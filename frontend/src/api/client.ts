@@ -485,6 +485,16 @@ export const api = {
       keepalive: true,
     }).catch(() => {}),
 
+  getMyReferrals: () =>
+    request<{
+      user_id: string;
+      ref_link: string;
+      invited_count: number;
+      instant_refresh_active: boolean;
+      instant_refresh_until: number;
+      remaining_seconds: number;
+    }>('/referrals/me'),
+
   getCollectionActivity: (shortName: string, timeframe = '7d', markets?: string) =>
     request<import('../types/api').CollectionActivityResponse>(
       `/analytics/collection/${encodeURIComponent(shortName)}/activity${toQuery({ timeframe, markets })}`,

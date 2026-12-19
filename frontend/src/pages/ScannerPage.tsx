@@ -55,6 +55,21 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [instantRefreshUnlocked, setInstantRefreshUnlocked] = useState(false);
+  const lastManualRefreshRef = useRef<number>(0);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .getMyReferrals()
+      .then((res) => {
+        if (alive && res?.instant_refresh_active) setInstantRefreshUnlocked(true);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [totalAvailable, setTotalAvailable] = useState(0);
   const [hasMore, setHasMore] = useState(true);
 
@@ -398,6 +413,18 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
   const handleHardRefresh = async () => {
     haptic('light');
+    const nowMs = Date.now();
+    const cooldownMs = 5 * 60 * 1000;
+    if (!instantRefreshUnlocked && lastManualRefreshRef.current > 0 && nowMs - lastManualRefreshRef.current < cooldownMs) {
+      const waitMin = Math.max(1, Math.ceil((cooldownMs - (nowMs - lastManualRefreshRef.current)) / 60000));
+      onNotify(
+        `Доступно через ~${waitMin} хв`,
+        'Запросіть 1 друга в Профілі (Маркети), щоб оновлювати миттєво 24г без ліміту',
+        'info',
+      );
+      return;
+    }
+    lastManualRefreshRef.current = nowMs;
     setRefreshing(true);
     try {
       await api.refreshScanner();

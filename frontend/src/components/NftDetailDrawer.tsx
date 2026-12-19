@@ -15,6 +15,7 @@ import {
   Loader2,
   MessageCircle,
   Palette,
+  Share2,
   ShieldAlert,
   ShoppingCart,
   Sparkles,
@@ -207,6 +208,17 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
     (typeof item.overpay_model_percent === 'number' && item.overpay_model_percent >= 15
       ? `Увага: переплата +${Math.round(item.overpay_model_percent)}% до флору моделі`
       : null);
+
+  const handleShareGift = () => {
+    haptic('light');
+    const giftLink = `https://t.me/GiftKit_bot?start=gift_${item.short_name}_${item.number}`;
+    const shareText = `глянув ${item.collection_name} #${item.number} за ${formatTon(item.price)} TON (оцінка ${formatTon(
+      item.fair_value || item.collection_floor,
+    )} TON) у @GiftKit_bot`;
+    openExternalLink(
+      `https://t.me/share/url?url=${encodeURIComponent(giftLink)}&text=${encodeURIComponent(shareText)}`,
+    );
+  };
 
   const handleCopyOfferTemplate = async () => {
     haptic('light');
@@ -1095,7 +1107,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 </button>
               )}
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -1105,7 +1117,16 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   className="h-9 rounded-xl bg-[#F8FAFC] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">Відкрити в Telegram</span>
+                  <span className="truncate">Профіль</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleShareGift}
+                  className="h-9 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
+                  <span className="truncate">Поділитись</span>
                 </button>
 
                 <button
@@ -1147,14 +1168,14 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-4 gap-1.5">
                 <button
                   type="button"
                   onClick={() => {
                     haptic('light');
                     openExternalLink(`https://t.me/nft/${item.tg_id}`);
                   }}
-                  className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                  className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[10.5px] flex items-center justify-center gap-1 cursor-pointer px-1"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
                   <span className="truncate">Профіль</span>
@@ -1167,20 +1188,29 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                     api.trackMarketClick(item.market);
                     openExternalLink(item.market_url || `https://t.me/nft/${item.tg_id}`);
                   }}
-                  className="h-9 rounded-xl bg-[#F8FAFC] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                  className="h-9 rounded-xl bg-[#F8FAFC] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] font-bold text-[10.5px] flex items-center justify-center gap-1 cursor-pointer px-1"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">Відкрити на маркеті</span>
+                  <span className="truncate">Маркет</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleShareGift}
+                  className="h-9 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] font-bold text-[10.5px] flex items-center justify-center gap-1 cursor-pointer px-1"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
+                  <span className="truncate">Поділитись</span>
                 </button>
 
                 <button
                   type="button"
                   disabled={busyAction !== null}
                   onClick={() => handleAction('portfolio', onAddPortfolio)}
-                  className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
+                  className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[10.5px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 px-1"
                 >
                   <Briefcase className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">У портфель</span>
+                  <span className="truncate">Портфель</span>
                 </button>
               </div>
             </>

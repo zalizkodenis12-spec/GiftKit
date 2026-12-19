@@ -224,8 +224,13 @@ class TelegramBotService:
         async def cmd_start(message: Message) -> None:
             user_dict = await self._resolve_and_upsert_tg_user(message.from_user)
             tg_auth = auth_service.create_signed_token(user_dict)
+            uid = str(user_dict.get("tg_user_id") or "").strip()
 
-            # Check if deep-linked login nonce: /start login_<nonce>
+            from backend.services.cloud_store import cloud_store
+            if uid:
+                await cloud_store.track_user_visit(uid)
+
+            # Check deep-link arguments: login_<nonce>, ref_<referrer_id>, gift_<short>_<num>
             parts = (message.text or "").split(maxsplit=1)
             arg = parts[1].strip() if len(parts) > 1 else ""
             if arg.startswith("login_"):
@@ -246,6 +251,31 @@ class TelegramBotService:
                         ),
                     )
                     return
+
+            if arg.startswith("ref_"):
+                ref_uid = arg[len("ref_") :].strip()
+                if ref_uid and uid and ref_uid != uid:
+                    credited = await cloud_store.record_user_referral(ref_uid, uid)
+                    if credited and self._bot:
+                        try:
+                            await self._bot.send_message(
+                                chat_id=int(ref_uid),
+                                text=(
+                                    "<b>Новий реферал у GiftKit!</b>\n\n"
+                                    "За вашим посиланням приєднався новий користувач.\n"
+                                    "Вам активовано <b>миттєве ручне оновлення цін без 5-хв очікування на 24 години</b>."
+                                ),
+                            )
+                        except Exception:
+                            pass
+
+            if arg.startswith("gift_"):
+                gift_payload = arg[len("gift_") :].strip()
+                if "_" in gift_payload:
+                    g_short, g_num = gift_payload.rsplit("_", 1)
+                    if g_short and g_num.isdigit():
+                        await self._reply_xray(message, f"{g_short} #{g_num}")
+                        return
 
             text = (
                 "Привіт, це <b>GiftKit</b> — бот, який закриває три задачі NFT-трейдера:\n\n"

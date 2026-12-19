@@ -159,6 +159,67 @@ class CloudStore:
     _mem_users_all: set[str] = set()
     _mem_users_day: dict[str, set[str]] = {}
     _mem_events: dict[str, int] = {}
+    _mem_ref_claimed: set[str] = set()
+    _mem_ref_counts: dict[str, int] = {}
+    _mem_ref_boost_until: dict[str, float] = {}
+
+    async def record_user_referral(self, referrer_id: str, new_user_id: str) -> bool:
+        """Credit referrer with +1 invite and +24h instant refresh boost (once per unique new user)."""
+        ref_uid = str(referrer_id or "").strip()
+        new_uid = str(new_user_id or "").strip()
+        if not ref_uid or not new_uid or ref_uid == new_uid:
+            return False
+
+        import time as _t
+        now = _t.time()
+
+        if self.is_configured:
+            added = await self._command("SADD", "giftkit:refs:claimed", new_uid)
+            if not added:
+                return False
+            await self._command("INCR", f"giftkit:refs:count:{ref_uid}")
+            cur_raw = await self._command("GET", f"giftkit:refs:boost_until:{ref_uid}")
+            cur_until = float(cur_raw) if cur_raw else 0.0
+            new_until = max(cur_until, now) + 86400.0
+            await self._command("SET", f"giftkit:refs:boost_until:{ref_uid}", str(int(new_until)))
+            return True
+
+        if new_uid in self._mem_ref_claimed:
+            return False
+        self._mem_ref_claimed.add(new_uid)
+        self._mem_ref_counts[ref_uid] = self._mem_ref_counts.get(ref_uid, 0) + 1
+        cur_until = self._mem_ref_boost_until.get(ref_uid, 0.0)
+        self._mem_ref_boost_until[ref_uid] = max(cur_until, now) + 86400.0
+        return True
+
+    async def get_user_referral_status(self, user_id: str, is_admin: bool = False) -> dict[str, Any]:
+        """Return user's personal referral link, invited count, and 24h instant refresh boost status."""
+        uid = str(user_id or "").strip()
+        import time as _t
+        now = _t.time()
+        invited_count = 0
+        boost_until = 0.0
+
+        if uid:
+            if self.is_configured:
+                c_raw = await self._command("GET", f"giftkit:refs:count:{uid}")
+                b_raw = await self._command("GET", f"giftkit:refs:boost_until:{uid}")
+                invited_count = int(c_raw or 0)
+                boost_until = float(b_raw or 0.0)
+            else:
+                invited_count = self._mem_ref_counts.get(uid, 0)
+                boost_until = self._mem_ref_boost_until.get(uid, 0.0)
+
+        remaining = max(0, int(boost_until - now))
+        active = bool(is_admin or remaining > 0)
+        return {
+            "user_id": uid,
+            "ref_link": f"https://t.me/GiftKit_bot?start=ref_{uid}" if uid else "https://t.me/GiftKit_bot",
+            "invited_count": invited_count,
+            "instant_refresh_active": active,
+            "instant_refresh_until": int(boost_until),
+            "remaining_seconds": remaining,
+        }
 
     async def track_user_visit(self, user_id: str) -> None:
         uid = str(user_id or "").strip()

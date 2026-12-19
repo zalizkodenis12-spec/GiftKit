@@ -2,17 +2,21 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bot,
   Camera,
+  Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   Eye,
   Globe,
   KeyRound,
   Pencil,
   Save,
   Send,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Users,
   Wallet,
   X,
 } from 'lucide-react';
@@ -23,7 +27,7 @@ import {
   saveStoredUserProfile,
 } from '../api/client';
 import type { AppSettings, OverviewResponse, UserProfile } from '../types/api';
-import { formatTon, getMarketMeta, haptic } from '../utils/format';
+import { formatTon, getMarketMeta, haptic, openExternalLink } from '../utils/format';
 
 interface MarketsPageProps {
   overview: OverviewResponse | null;
@@ -157,6 +161,26 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
   const [expandedMarket, setExpandedMarket] = useState<string | null>(null);
   const [mistakeMenuOpen, setMistakeMenuOpen] = useState<boolean>(false);
   const [avatarErr, setAvatarErr] = useState(false);
+  const [refInfo, setRefInfo] = useState<{
+    ref_link: string;
+    invited_count: number;
+    instant_refresh_active: boolean;
+    remaining_seconds: number;
+  } | null>(null);
+  const [refCopied, setRefCopied] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .getMyReferrals()
+      .then((res) => {
+        if (alive && res) setRefInfo(res);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [userProfile?.tg_user_id]);
 
   const activeMistakeRanges = (settings.mistake_ton_ranges || '')
     .split(',')
@@ -982,6 +1006,89 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
           </section>
         </div>
       </div>
+
+      {/* Personal Referral Block (Bottom of Profile / Settings) */}
+      <section className="ton-card rounded-2xl p-4 space-y-3 border-[#BAE3FC]">
+        <div className="flex items-start justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
+              <Users className="w-4 h-4 text-[#0098EA]" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-display text-sm font-extrabold text-[#0B1120]">
+                Запроси друга — миттєве оновлення на 24г
+              </h3>
+              <p className="text-[11px] font-medium text-[#64748B]">
+                Кожен друг, який зайде за твоїм посиланням, відкриває +24г ручного оновлення цін без очікування
+              </p>
+            </div>
+          </div>
+
+          <span className="px-2.5 py-1 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] text-[10.5px] font-extrabold text-[#0077C8] tabular-nums shrink-0">
+            Запрошено: {refInfo?.invited_count ?? 0}
+          </span>
+        </div>
+
+        <div className="p-2.5 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] flex items-center justify-between gap-2 text-xs">
+          <code className="text-[11.5px] font-bold text-[#0B1120] truncate">
+            {refInfo?.ref_link ||
+              (userProfile?.tg_user_id
+                ? `https://t.me/GiftKit_bot?start=ref_${userProfile.tg_user_id}`
+                : 'https://t.me/GiftKit_bot')}
+          </code>
+          {refInfo?.instant_refresh_active && refInfo.remaining_seconds > 0 && (
+            <span className="shrink-0 px-2 py-0.5 rounded-lg bg-[#0098EA] text-white text-[10px] font-extrabold tabular-nums">
+              Активно {Math.max(1, Math.ceil(refInfo.remaining_seconds / 3600))}г
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              haptic('light');
+              const link =
+                refInfo?.ref_link ||
+                (userProfile?.tg_user_id
+                  ? `https://t.me/GiftKit_bot?start=ref_${userProfile.tg_user_id}`
+                  : 'https://t.me/GiftKit_bot');
+              try {
+                await navigator.clipboard.writeText(link);
+                setRefCopied(true);
+                onNotify('Посилання скопійовано', 'Надішліть його другу в Telegram', 'success');
+                window.setTimeout(() => setRefCopied(false), 2400);
+              } catch {
+                onNotify('Не вдалося скопіювати', link, 'warning');
+              }
+            }}
+            className="h-10 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            {refCopied ? <Check className="w-4 h-4 text-[#0098EA]" /> : <Copy className="w-4 h-4 text-[#0098EA]" />}
+            <span>{refCopied ? 'Скопійовано' : 'Копіювати'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              haptic('medium');
+              const link =
+                refInfo?.ref_link ||
+                (userProfile?.tg_user_id
+                  ? `https://t.me/GiftKit_bot?start=ref_${userProfile.tg_user_id}`
+                  : 'https://t.me/GiftKit_bot');
+              const shareTxt = 'заціни безкоштовний чекер Telegram Gifts — показує реальні флори, монохроми і двійників 1 в 1';
+              openExternalLink(
+                `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareTxt)}`,
+              );
+            }}
+            className="h-10 rounded-xl ton-btn-primary text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Share2 className="w-4 h-4" />
+            <span>Поділитись</span>
+          </button>
+        </div>
+      </section>
     </div>
   );
 };

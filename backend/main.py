@@ -955,6 +955,16 @@ async def get_admin_stats_endpoint(request: Request) -> dict[str, Any]:
     return await cloud_store.get_admin_stats()
 
 
+@app.get("/api/referrals/me")
+async def get_my_referral_status(request: Request) -> dict[str, Any]:
+    """Return current user's personal referral link, invite count, and 24h instant refresh boost."""
+    user = await get_request_user(request)
+    uid = str(user.get("tg_user_id") or "").strip()
+    admin_uid = (runtime_config.tg_admin_chat_id or "").strip()
+    is_admin = bool(admin_uid and uid == admin_uid)
+    return await cloud_store.get_user_referral_status(uid, is_admin=is_admin)
+
+
 @app.get("/api/analytics/market-overview")
 async def get_analytics_market_overview() -> dict[str, Any]:
     """Global Telegram Gifts market statistics & 30-day volume split across all 5 markets."""
