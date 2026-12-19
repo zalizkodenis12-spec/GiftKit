@@ -17,7 +17,7 @@ from backend.services import auth_service
 from backend.services.analytics_engine import analytics_engine
 from backend.services.auth_service import DEFAULT_ADMIN_USER_ID
 from backend.services.cloud_store import cloud_store
-from backend.services.portals_client import portals_client
+from backend.services.portals_client import is_valid_uuid, portals_client, to_float, to_int
 from backend.services.visual_analyzer import visual_analyzer
 from backend.services.ws_manager import ws_manager
 
@@ -232,6 +232,42 @@ def format_arbitrage_alert_html(opp: Any) -> str:
         f"Чистий профіт <b>+{net_profit:.2f} TON (+{roi_pct:.1f}%)</b>\n"
         f"Ліквідність колекції: <b>{liq}/100</b>"
     )
+
+
+async def _verify_live_orderbook_floor(listing: AnalyzedListing) -> float:
+    """Fetch the live Portals price_asc orderbook (top 5) so we NEVER trust a stale cached /collections floor."""
+    current_floor = _real_collection_floor(listing)
+    if not is_valid_uuid(listing.collection_id):
+        return current_floor
+    try:
+        top_lots = await portals_client.search_nfts(
+            limit=5,
+            sort="price_asc",
+            collection_ids=listing.collection_id,
+            force_refresh=True,
+        )
+        other_prices: list[float] = []
+        all_prices: list[float] = []
+        for r in top_lots or []:
+            p = round(to_float(r.get("price"), 0.0), 2)
+            if p <= 0:
+                continue
+            all_prices.append(p)
+            rid = str(r.get("id") or "")
+            rnum = to_int(r.get("external_collection_number"), -1)
+            if rid != listing.id and rnum != listing.number:
+                other_prices.append(p)
+        # True live floor = cheapest OTHER listing in the live orderbook (so our lot isn't compared against stale 7.5 when orderbook is 7.23!)
+        live_floor = min(other_prices) if other_prices else (min(all_prices) if all_prices else current_floor)
+        if live_floor > 0:
+            listing.collection_floor = round(live_floor, 2)
+            for mp in listing.market_prices or []:
+                if mp.market == "portals":
+                    mp.floor_price = round(live_floor, 2)
+            return round(live_floor, 2)
+    except Exception as exc:
+        logger.debug(f"Live orderbook floor check skipped for {listing.short_name}: {exc}")
+    return current_floor
 
 
 def _detect_pro_trigger(listing: AnalyzedListing) -> tuple[str, str, str] | None:
@@ -665,6 +701,18 @@ class SniperEngine:
                     if cloud_store.is_configured and await cloud_store.is_alert_seen(dedup_key):
                         self._seen_keys.add(dedup_key)
                         continue
+
+                    # LIVE ORDERBOOK FLOOR VERIFICATION: kill stale cached /collections floor discrepancies (e.g. 7.50 vs real 7.23!)
+                    await _verify_live_orderbook_floor(listing)
+                    recheck = _detect_pro_trigger(listing)
+                    if not recheck:
+                        logger.info(
+                            f"Sniper vetoed stale-floor {listing.collection_name} #{listing.number} "
+                            f"(price={listing.price}, live_floor={listing.collection_floor})"
+                        )
+                        continue
+                    trig_key, rule_label, trig_summary = recheck
+
                     if len(self._seen_keys) > 2000:
                         self._seen_keys.clear()
                     self._seen_keys.add(dedup_key)
@@ -795,6 +843,15 @@ class SniperEngine:
                 if listing.visual_score < 7.2 and not has_strong_math_edge:
                     logger.info(
                         f"Sniper vetoed weak visual {listing.collection_name} #{listing.number} (score={listing.visual_score})"
+                    )
+                    continue
+
+                # LIVE ORDERBOOK FLOOR VERIFICATION before user rule alert
+                live_floor = await _verify_live_orderbook_floor(listing)
+                if live_floor <= 0 or listing.price > live_floor:
+                    logger.info(
+                        f"Sniper rule vetoed stale-floor {listing.collection_name} #{listing.number} "
+                        f"(price={listing.price}, live_floor={live_floor})"
                     )
                     continue
 
