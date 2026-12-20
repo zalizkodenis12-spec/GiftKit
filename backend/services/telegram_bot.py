@@ -295,7 +295,7 @@ class TelegramBotService:
             lang = await cloud_store.get_user_language(uid)
             welcome_map = {
                 "ua": (
-                    "Привіт, це <b>GiftKit</b> — бот, який закриває три задачі NFT-трейдера:\n\n"
+                    "Привіт, це <b>GiftKit</b> — додаток, який закриває три задачі NFT-трейдера:\n\n"
                     "• знайти дешеві NFT нижче ринку\n"
                     "• оцінити реальну ціну та ліквідність\n"
                     "• не проґавити конкурентів і продати з профітом\n\n"
@@ -304,7 +304,7 @@ class TelegramBotService:
                     "Відкрити GiftKit",
                 ),
                 "ru": (
-                    "Привет, это <b>GiftKit</b> — бот, который закрывает три задачи NFT-трейдера:\n\n"
+                    "Привет, это <b>GiftKit</b> — приложение, которое закрывает три задачи NFT-трейдера:\n\n"
                     "• найти дешёвые NFT ниже рынка\n"
                     "• оценить реальную цену и ликвидность\n"
                     "• не упустить конкурентов и продать с профитом\n\n"
@@ -812,7 +812,7 @@ class TelegramBotService:
                 chat_id=chat_id,
                 text=(
                     "<b>GiftKit підключено!</b>\n\n"
-                    f"Бот: <b>@{html.escape(self.bot_username)}</b>\n"
+                    f"Додаток: <b>@{html.escape(self.bot_username)}</b>\n"
                     f"Режим: <b>{'DRY RUN' if runtime_config.dry_run else 'LIVE'}</b>\n"
                     "Снайпер-сигнали, Рентген NFT та Auto-Undercut готові до роботи."
                 ),
@@ -856,7 +856,7 @@ class TelegramBotService:
         try:
             self.bot = Bot(token=token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
             me = await self.bot.get_me()
-            self.bot_username = me.username or "GiftKit_bot"
+            self.bot_username = me.username or "GiftKit_app"
             self.dp = Dispatcher()
             self.dp.include_router(self._create_router())
             self.is_connected = True
