@@ -1150,8 +1150,8 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
           <code className="text-[11.5px] font-bold text-[#0B1120] truncate">
             {refInfo?.ref_link ||
               (userProfile?.tg_user_id
-                ? `https://t.me/GiftKit_bot?start=ref_${userProfile.tg_user_id}`
-                : 'https://t.me/GiftKit_bot')}
+                ? `https://t.me/GiftKit_app?start=ref_${userProfile.tg_user_id}`
+                : 'https://t.me/GiftKit_app')}
           </code>
         </div>
 
@@ -1163,8 +1163,8 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
               const link =
                 refInfo?.ref_link ||
                 (userProfile?.tg_user_id
-                  ? `https://t.me/GiftKit_bot?start=ref_${userProfile.tg_user_id}`
-                  : 'https://t.me/GiftKit_bot');
+                  ? `https://t.me/GiftKit_app?start=ref_${userProfile.tg_user_id}`
+                  : 'https://t.me/GiftKit_app');
               try {
                 await navigator.clipboard.writeText(link);
                 setRefCopied(true);
@@ -1187,8 +1187,8 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
               const link =
                 refInfo?.ref_link ||
                 (userProfile?.tg_user_id
-                  ? `https://t.me/GiftKit_bot?start=ref_${userProfile.tg_user_id}`
-                  : 'https://t.me/GiftKit_bot');
+                  ? `https://t.me/GiftKit_app?start=ref_${userProfile.tg_user_id}`
+                  : 'https://t.me/GiftKit_app');
               const shareTxt = t('markets.ref_share_text');
               openExternalLink(
                 `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareTxt)}`,

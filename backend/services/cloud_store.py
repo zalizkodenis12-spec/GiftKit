@@ -242,9 +242,10 @@ class CloudStore:
 
         remaining = max(0, int(boost_until - now))
         active = bool(is_admin or remaining > 0)
+        bot_un = (os.getenv("TG_BOT_USERNAME", "GiftKit_app") or "GiftKit_app").strip().lstrip("@") or "GiftKit_app"
         return {
             "user_id": uid,
-            "ref_link": f"https://t.me/GiftKit_bot?start=ref_{uid}" if uid else "https://t.me/GiftKit_bot",
+            "ref_link": f"https://t.me/{bot_un}?start=ref_{uid}" if uid else f"https://t.me/{bot_un}",
             "invited_count": invited_count,
             "instant_refresh_active": active,
             "instant_refresh_until": int(boost_until),

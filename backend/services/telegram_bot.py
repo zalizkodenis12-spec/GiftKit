@@ -43,7 +43,7 @@ class TelegramBotService:
         self.dp: Dispatcher | None = None
         self._poll_task: asyncio.Task[None] | None = None
         self.is_connected: bool = False
-        self.bot_username: str = "GiftKit_bot"
+        self.bot_username: str = (os.getenv("TG_BOT_USERNAME", "GiftKit_app") or "GiftKit_app").strip().lstrip("@") or "GiftKit_app"
         # Short key -> listing dict (keeps Telegram callback_data <= 64 bytes)
         self._listing_cache: dict[str, dict[str, Any]] = {}
         self._admin_user_cache: dict[str, Any] | None = None
@@ -620,10 +620,10 @@ class TelegramBotService:
             self.bot = Bot(token=token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
             self.dp = Dispatcher()
             self.dp.include_router(self._create_router())
-            if not self.bot_username or self.bot_username == "GiftKit_bot":
+            if not self.bot_username or self.bot_username in ("GiftKit_bot", "GiftKit_app"):
                 try:
                     me = await self.bot.get_me()
-                    self.bot_username = me.username or "GiftKit_bot"
+                    self.bot_username = me.username or "GiftKit_app"
                 except Exception:
                     pass
             self.is_connected = True

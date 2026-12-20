@@ -523,7 +523,7 @@ async def get_opengraph_gift_share(short_name: str, number: int) -> HTMLResponse
     og_title = f"{col_name} #{number} · GiftKit"
     og_desc = f"Floor: {floor_str} TON · Fair Value, Monochrome & 1:1 Twins in GiftKit"
     gift_slug = f"{clean_short}_{number}"
-    bot_username = (os.getenv("TG_BOT_USERNAME", "GiftKit_bot") or "GiftKit_bot").strip().lstrip("@") or "GiftKit_bot"
+    bot_username = (os.getenv("TG_BOT_USERNAME", "GiftKit_app") or "GiftKit_app").strip().lstrip("@") or "GiftKit_app"
     tg_miniapp_url = f"https://t.me/{bot_username}?startapp=gift_{urllib.parse.quote(gift_slug)}"
     web_fallback_url = f"/?gift={urllib.parse.quote(gift_slug)}"
 
@@ -601,7 +601,7 @@ async def patch_auth_profile(
 async def post_auth_login_code() -> dict[str, Any]:
     """Generate a one-time nonce and @GiftKit_bot deep-link for 1-click browser/PWA login."""
     nonce = auth_service.create_login_nonce()
-    bot_username = (telegram_bot_service.bot_username or "GiftKit_bot").strip().lstrip("@") or "GiftKit_bot"
+    bot_username = (telegram_bot_service.bot_username or os.getenv("TG_BOT_USERNAME", "GiftKit_app") or "GiftKit_app").strip().lstrip("@") or "GiftKit_app"
     return {
         "ok": True,
         "nonce": nonce,
