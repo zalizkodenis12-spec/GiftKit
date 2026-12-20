@@ -31,6 +31,7 @@ import { NftImage } from '../components/NftImage';
 import { MarketOverviewPanel } from '../components/MarketOverviewPanel';
 import { CollectionActivityPanel } from '../components/CollectionActivityPanel';
 import { CollectionCraftPanel } from '../components/CollectionCraftPanel';
+import { useI18n } from '../i18n';
 
 interface AnalyticsPageProps {
   collections: CollectionSummary[];
@@ -65,6 +66,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
   onSelectListing,
   onNotify,
 }) => {
+  const { t } = useI18n();
   const xrayInputRef = useRef<HTMLInputElement | null>(null);
 
   // X-Ray
@@ -310,10 +312,10 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
             </div>
             <div>
               <h2 className="font-display text-[13.5px] font-extrabold text-[#0B1120] leading-tight">
-                X-Ray Оцінювач NFT
+                {t('analytics.xray_title')}
               </h2>
               <p className="text-[10.5px] text-[#64748B]">
-                Вставте назву, #номер або посилання t.me/nft/...
+                {t('analytics.xray_subtitle')}
               </p>
             </div>
           </div>
@@ -341,7 +343,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
               disabled={xrayLoading}
               className="ton-btn-primary h-10 px-4 rounded-xl text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60"
             >
-              {xrayLoading ? '...' : 'Перевірити'}
+              {xrayLoading ? '...' : t('analytics.xray_check')}
             </button>
           </form>
 
@@ -403,7 +405,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                   onClick={() => onSelectListing(inspectedGift)}
                   className="h-8 px-2.5 rounded-lg bg-[#E8F5FE] hover:bg-[#D4ECFD] text-[#0077C8] text-[10.5px] font-extrabold cursor-pointer"
                 >
-                  Деталі
+                  {t('analytics.xray_details')}
                 </button>
                 <button
                   type="button"
@@ -421,15 +423,15 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
         {/* Sub-navigation inside Analytics (2x2 clean grid) */}
         <section className="lg:col-span-5 ton-card rounded-2xl p-3 flex flex-col justify-between">
           <p className="text-[11px] font-bold text-[#64748B] px-0.5 mb-2">
-            Розділи аналітики ринку
+            {t('analytics.sections_title')}
           </p>
           <div className="grid grid-cols-2 gap-2 flex-1">
             {(
               [
-                ['market', 'Ринок', Flame],
-                ['charts', 'Активність', Activity],
-                ['crafts', 'Крафти', Sparkles],
-                ['rating', `Колекції (${collections.length || 124})`, Layers],
+                ['market', t('analytics.tab_market'), Flame],
+                ['charts', t('analytics.tab_activity'), Activity],
+                ['crafts', t('analytics.tab_crafts'), Sparkles],
+                ['rating', t('analytics.tab_collections', { count: collections.length || 124 }), Layers],
               ] as const
             ).map(([k, label, Icon]) => {
               const active = subTab === k;
@@ -525,7 +527,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
             {activeCol && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-2.5">
-                  <p className="text-[10px] font-semibold text-[#64748B]">Флор</p>
+                  <p className="text-[10px] font-semibold text-[#64748B]">{t('analytics.floor')}</p>
                   <p className="text-[14px] font-extrabold text-[#0B1120] tabular-nums">
                     {formatTon(activeCol.floor_price)}
                   </p>
@@ -538,21 +540,21 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                   </p>
                 </div>
                 <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-2.5">
-                  <p className="text-[10px] font-semibold text-[#64748B]">Об&apos;єм 24г</p>
+                  <p className="text-[10px] font-semibold text-[#64748B]">{t('analytics.volume_24h')}</p>
                   <p className="text-[14px] font-extrabold text-[#0B1120] tabular-nums">
                     {formatTon(activeCol.day_volume, 0)}
                   </p>
                   <p className="text-[10.5px] text-[#0098EA] font-bold">TON</p>
                 </div>
                 <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-2.5">
-                  <p className="text-[10px] font-semibold text-[#64748B]">Продажі</p>
+                  <p className="text-[10px] font-semibold text-[#64748B]">{t('analytics.sales')}</p>
                   <p className="text-[14px] font-extrabold text-[#0B1120] tabular-nums">
                     {activeCol.sales_24h}
                   </p>
-                  <p className="text-[10.5px] text-[#64748B]">за 24г</p>
+                  <p className="text-[10.5px] text-[#64748B]">{t('analytics.for_24h')}</p>
                 </div>
                 <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-2.5">
-                  <p className="text-[10px] font-semibold text-[#64748B]">Ліквідн.</p>
+                  <p className="text-[10px] font-semibold text-[#64748B]">{t('analytics.liquidity')}</p>
                   <p className="text-[14px] font-extrabold text-[#0098EA] tabular-nums">
                     {activeCol.liquidity_score}
                     <span className="text-[10px] text-[#64748B]">/100</span>
@@ -584,13 +586,13 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
             {/* TradingView Lightweight Chart */}
             {chartLoading ? (
               <div className="h-[240px] rounded-xl bg-[#F4F7FB] animate-pulse flex items-center justify-center text-xs font-semibold text-[#64748B]">
-                Завантаження графіка...
+                {t('analytics.loading_chart')}
               </div>
             ) : chartData && chartData.points.length > 0 ? (
               <PriceChart points={chartData.points} height={240} />
             ) : (
               <div className="h-[200px] rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-xs text-[#64748B]">
-                Немає історичних точок для цієї колекції
+                {t('analytics.no_chart_data')}
               </div>
             )}
 

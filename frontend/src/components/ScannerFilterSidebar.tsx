@@ -9,11 +9,13 @@ import {
 } from 'lucide-react';
 import type { ScannerTraitsResponse } from '../types/api';
 import { formatTon, haptic } from '../utils/format';
+import { useI18n } from '../i18n';
 
 export interface ScannerFilterState {
   onSaleOnly: boolean;
   showLocked: boolean;
   selectedMarkets: string[];
+  offchainCategories: string[];
   minPrice: string;
   maxPrice: string;
   niceNumberOnly: boolean;
@@ -27,6 +29,7 @@ export interface ScannerFilterState {
 interface ScannerFilterSidebarProps {
   open: boolean;
   onClose: () => void;
+  listingMode: 'onchain' | 'offchain';
   filters: ScannerFilterState;
   onChangeFilters: (next: ScannerFilterState) => void;
   onResetFilters: () => void;
@@ -75,6 +78,7 @@ const ToggleRow: React.FC<{
 export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
   open,
   onClose,
+  listingMode,
   filters,
   onChangeFilters,
   onResetFilters,
@@ -83,6 +87,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
   resultsCount,
   hasCollectionSelected,
 }) => {
+  const { t } = useI18n();
   const [marketsOpen, setMarketsOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(true);
   const [backdropsOpen, setBackdropsOpen] = useState(false);
@@ -134,6 +139,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
 
   const activeCount =
     (filters.selectedMarkets.length < MARKET_OPTIONS.length ? 1 : 0) +
+    (listingMode === 'offchain' ? filters.offchainCategories.length : 0) +
     (filters.minPrice ? 1 : 0) +
     (filters.maxPrice ? 1 : 0) +
     (filters.niceNumberOnly ? 1 : 0) +
@@ -150,7 +156,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
       <div className="px-4 py-3 border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2">
           <SlidersHorizontal className="w-4 h-4 text-[#0098EA]" />
-          <h3 className="font-display text-[15px] font-extrabold text-[#0B1120]">Фільтри</h3>
+          <h3 className="font-display text-[15px] font-extrabold text-[#0B1120]">{t('filter.title')}</h3>
           {activeCount > 0 && (
             <span className="px-1.5 py-0.5 rounded-md bg-[#E8F5FE] text-[#0077C8] border border-[#BAE3FC] text-[10px] font-extrabold tabular-nums">
               {activeCount}
@@ -167,7 +173,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
               }}
               className="px-2 py-1 rounded-lg bg-[#F4F7FB] hover:bg-[#E8F5FE] text-[10.5px] font-bold text-[#0077C8] cursor-pointer"
             >
-              Скинути
+              {t('filter.reset')}
             </button>
           )}
           <button
@@ -176,7 +182,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
               haptic('light');
               onClose();
             }}
-            aria-label="Закрити фільтри"
+            aria-label={t('filter.close')}
             className="w-7 h-7 rounded-lg bg-[#F8FAFC] hover:bg-[#E8F5FE] border border-[#E2E8F0] flex items-center justify-center text-[#334155] cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -186,15 +192,62 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
 
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+        {/* Dedicated Off-chain Category Multi-Select Block */}
+        {listingMode === 'offchain' && (
+          <div className="rounded-xl border border-[#BAE3FC] bg-[#F8FAFC] p-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-xs font-extrabold text-[#0B1120]">
+                {t('filter.offchain_category')}
+              </span>
+              {filters.offchainCategories.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-md bg-[#0098EA] text-white text-[10px] font-extrabold tabular-nums">
+                  {filters.offchainCategories.length}
+                </span>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              {(
+                [
+                  ['profiles', t('filter.offchain_profiles')],
+                  ['wallets', t('filter.offchain_wallets')],
+                ] as const
+              ).map(([catKey, catLabel]) => {
+                const selected = filters.offchainCategories.includes(catKey);
+                return (
+                  <button
+                    key={catKey}
+                    type="button"
+                    onClick={() => {
+                      haptic('light');
+                      onChangeFilters({
+                        ...filters,
+                        offchainCategories: toggleItem(filters.offchainCategories, catKey),
+                      });
+                    }}
+                    className={`w-full px-3 py-2 rounded-xl text-[11.5px] font-bold border flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-[#E8F5FE] border-[#0098EA] text-[#0077C8]'
+                        : 'bg-white border-[#E2E8F0] text-[#334155] hover:border-[#BAE3FC]'
+                    }`}
+                  >
+                    <span className="truncate">{catLabel}</span>
+                    {selected && <Check className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Core Toggles */}
         <div className="divide-y divide-[#F1F5F9]">
           <ToggleRow
-            label="Тільки на продажі"
+            label={t('filter.on_sale_only')}
             checked={filters.onSaleOnly}
             onChange={(v) => onChangeFilters({ ...filters, onSaleOnly: v })}
           />
           <ToggleRow
-            label="Показувати з локом"
+            label={t('filter.show_locked')}
             checked={filters.showLocked}
             onChange={(v) => onChangeFilters({ ...filters, showLocked: v })}
           />
@@ -211,7 +264,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
             className="w-full h-10 px-3 flex items-center justify-between text-xs font-bold text-[#0B1120] cursor-pointer"
           >
             <span>
-              Маркети{' '}
+              {t('filter.markets')}{' '}
               <span className="text-[#0098EA] font-extrabold tabular-nums">
                 {filters.selectedMarkets.length}/{MARKET_OPTIONS.length}
               </span>
@@ -254,7 +307,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
             step="0.5"
             value={filters.minPrice}
             onChange={(e) => onChangeFilters({ ...filters, minPrice: e.target.value })}
-            placeholder="Ціна від"
+            placeholder={t('filter.price_from')}
             className="w-full h-9 px-2.5 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] text-xs font-semibold text-[#0B1120] tabular-nums focus:outline-none focus:border-[#0098EA] focus:bg-white"
           />
           <span className="text-[#94A3B8] text-xs">—</span>
@@ -264,7 +317,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
             step="0.5"
             value={filters.maxPrice}
             onChange={(e) => onChangeFilters({ ...filters, maxPrice: e.target.value })}
-            placeholder="до, TON"
+            placeholder={t('filter.price_to')}
             className="w-full h-9 px-2.5 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] text-xs font-semibold text-[#0B1120] tabular-nums focus:outline-none focus:border-[#0098EA] focus:bg-white"
           />
         </div>
@@ -272,17 +325,17 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
         {/* Special Visual / Trait Switches */}
         <div className="divide-y divide-[#F1F5F9] border-t border-b border-[#E2E8F0]">
           <ToggleRow
-            label="Красиві номери"
+            label={t('filter.nice_numbers')}
             checked={filters.niceNumberOnly}
             onChange={(v) => onChangeFilters({ ...filters, niceNumberOnly: v })}
           />
           <ToggleRow
-            label="Тільки монохроми"
+            label={t('filter.monochrome_only')}
             checked={filters.monochromeOnly}
             onChange={(v) => onChangeFilters({ ...filters, monochromeOnly: v })}
           />
           <ToggleRow
-            label="Тільки крафтові"
+            label={t('filter.crafted_only')}
             checked={filters.craftedOnly}
             onChange={(v) => onChangeFilters({ ...filters, craftedOnly: v })}
           />
@@ -299,7 +352,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
             className="w-full flex items-center justify-between text-xs font-extrabold text-[#0B1120] cursor-pointer"
           >
             <span className="flex items-center gap-1.5">
-              <span>Модель</span>
+              <span>{t('filter.model')}</span>
               {hasCollectionSelected && traits?.models && (
                 <span className="text-[10px] font-semibold text-[#64748B] tabular-nums">
                   ({traits.models.length})
@@ -322,7 +375,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
             <div className="space-y-2">
               {!hasCollectionSelected ? (
                 <p className="text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-2.5">
-                  Оберіть конкретну колекцію, щоб бачити всі її моделі з картинками та флором.
+                  {t('filter.model_select_col')}
                 </p>
               ) : (
                 <>
@@ -333,7 +386,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
                         type="text"
                         value={modelSearch}
                         onChange={(e) => setModelSearch(e.target.value)}
-                        placeholder="Знайти модель..."
+                        placeholder={t('filter.model_search')}
                         className="w-full h-8 pl-7 pr-2 rounded-lg bg-[#F4F7FB] border border-[#E2E8F0] text-[11px] font-semibold text-[#0B1120] focus:outline-none focus:border-[#0098EA]"
                       />
                     </div>
@@ -415,7 +468,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
                               <p className="text-[11px] font-extrabold text-[#0077C8]">
                                 {m.floor_price > 0 ? `${formatTon(m.floor_price, 1)}` : '—'}
                               </p>
-                              <p className="text-[9.5px] text-[#64748B]">{m.count} шт</p>
+                              <p className="text-[9.5px] text-[#64748B]">{t('filter.pcs', { count: m.count })}</p>
                             </div>
                           </button>
                         );
@@ -439,7 +492,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
             className="w-full flex items-center justify-between text-xs font-extrabold text-[#0B1120] cursor-pointer"
           >
             <span className="flex items-center gap-1.5">
-              <span>Фон</span>
+              <span>{t('filter.backdrop')}</span>
               {traits?.backdrops && (
                 <span className="text-[10px] font-semibold text-[#64748B] tabular-nums">
                   ({traits.backdrops.length})
@@ -466,7 +519,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
                   type="text"
                   value={backdropSearch}
                   onChange={(e) => setBackdropSearch(e.target.value)}
-                  placeholder="Знайти фон..."
+                  placeholder={t('filter.backdrop_search')}
                   className="w-full h-8 pl-7 pr-2 rounded-lg bg-[#F4F7FB] border border-[#E2E8F0] text-[11px] font-semibold text-[#0B1120] focus:outline-none focus:border-[#0098EA]"
                 />
               </div>
@@ -523,7 +576,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
             className="w-full flex items-center justify-between text-xs font-extrabold text-[#0B1120] cursor-pointer"
           >
             <span className="flex items-center gap-1.5">
-              <span>Узор (Символ)</span>
+              <span>{t('filter.symbol')}</span>
               {filters.selectedSymbols.length > 0 && (
                 <span className="px-1.5 py-0.2 rounded-md bg-[#0098EA] text-white text-[10px]">
                   {filters.selectedSymbols.length}
@@ -541,7 +594,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
             <div className="space-y-2">
               {!hasCollectionSelected ? (
                 <p className="text-[11px] text-[#64748B] bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-2.5">
-                  Оберіть колекцію, щоб фільтрувати по конкретному узору (символу).
+                  {t('filter.symbol_select_col')}
                 </p>
               ) : (
                 <>
@@ -551,7 +604,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
                       type="text"
                       value={symbolSearch}
                       onChange={(e) => setSymbolSearch(e.target.value)}
-                      placeholder="Знайти узор..."
+                      placeholder={t('filter.symbol_search')}
                       className="w-full h-8 pl-7 pr-2 rounded-lg bg-[#F4F7FB] border border-[#E2E8F0] text-[11px] font-semibold text-[#0B1120] focus:outline-none focus:border-[#0098EA]"
                     />
                   </div>
@@ -621,7 +674,7 @@ export const ScannerFilterSidebar: React.FC<ScannerFilterSidebarProps> = ({
           }}
           className="w-full h-11 rounded-2xl ton-btn-primary text-white text-xs font-extrabold cursor-pointer tabular-nums"
         >
-          Показати {resultsCount} лотів
+          {t('filter.show_lots', { count: resultsCount })}
         </button>
       </div>
     </div>

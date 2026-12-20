@@ -543,14 +543,20 @@ class AnalyticsEngine:
         nft_url = f"https://t.me/nft/{effective_tg_id}"
 
         raw_owner_obj = raw.get("owner") if isinstance(raw.get("owner"), dict) else {}
+        explicit_owner_addr = str(raw.get("owner_address") or raw_owner_obj.get("address") or "").strip()
+        raw_import_source = str(raw.get("import_source") or "").strip().lower()
+        raw_ton_address = str(raw.get("ton_address") or "").strip()
+        is_onchain_raw = bool(raw.get("is_onchain")) or raw_import_source == "onchain" or bool(explicit_owner_addr)
         owner_address = (
-            str(raw.get("owner_address") or raw_owner_obj.get("address") or "").strip() or None
+            explicit_owner_addr
+            or (raw_ton_address if is_unlisted and raw_import_source == "onchain" else "")
+            or None
         )
         owner_username = (
             str(raw.get("owner_username") or raw_owner_obj.get("username") or "").strip().lstrip("@") or None
         )
         if is_unlisted:
-            listing_status = "onchain_wallet" if owner_address else "offchain_profile"
+            listing_status = "onchain_wallet" if is_onchain_raw else "offchain_profile"
         else:
             listing_status = "listed"
 
@@ -1061,6 +1067,28 @@ class AnalyticsEngine:
         # 7. Fallback: direct text search
         return eff_col_id, eff_col_short, eff_col_name, target_term, None, None, None, None, target_term
 
+    @staticmethod
+    def _classify_offchain_raw(raw: dict[str, Any]) -> tuple[str | None, str | None]:
+        """Classify a raw Portals unlisted NFT into ('offchain_profile' | 'onchain_wallet', owner_address).
+
+        Returns (None, None) for marketplace escrow / listed items so they are excluded from off-chain mode.
+        """
+        raw_status = str(raw.get("status") or "").strip().lower()
+        raw_price = to_float(raw.get("price"), 0.0)
+        raw_marketplace = str(raw.get("marketplace") or "").strip().lower()
+        if raw_status in {"listed", "on_sale", "auction", "escrow"} or raw_price > 0 or raw_marketplace:
+            return None, None
+
+        raw_owner_obj = raw.get("owner") if isinstance(raw.get("owner"), dict) else {}
+        explicit_addr = str(raw.get("owner_address") or raw_owner_obj.get("address") or "").strip()
+        import_source = str(raw.get("import_source") or "").strip().lower()
+        ton_address = str(raw.get("ton_address") or "").strip()
+        is_onchain_flag = bool(raw.get("is_onchain"))
+
+        if import_source == "onchain" or is_onchain_flag or explicit_addr:
+            return "onchain_wallet", (explicit_addr or ton_address or None)
+        return "offchain_profile", None
+
     async def get_analyzed_listings_paginated(
         self,
         *,
@@ -1080,6 +1108,7 @@ class AnalyticsEngine:
         visual_top_only: bool = False,
         nice_number_only: bool = False,
         listing_mode: str = "onchain",
+        offchain_category: str | None = None,
         sort: str = "discount_desc",
         limit: int = 50,
         offset: int = 0,
@@ -1093,6 +1122,11 @@ class AnalyticsEngine:
 
         is_offchain = (listing_mode or "onchain").strip().lower() == "offchain"
         portals_status = "unlisted" if is_offchain else "listed"
+        wanted_offchain_cats = {
+            c.strip().lower()
+            for c in (offchain_category or "").split(",")
+            if c.strip().lower() in {"profiles", "wallets"}
+        }
 
         clean_collection = (collection or "").strip().lower()
         clean_search = (search or "").strip()
@@ -1260,12 +1294,13 @@ class AnalyticsEngine:
                     else:
                         portals_sort = "listed_at_desc"
 
-                    # Fetch a wider window for #number, monochrome_only, nice_number_only, or crafted_only so results aren't empty
+                    # Fetch a wider window for #number, monochrome_only, nice_number_only, crafted_only, or single offchain category
                     needs_wide_pool = bool(
                         target_number is not None
                         or monochrome_only
                         or nice_number_only
                         or crafted_only
+                        or (is_offchain and len(wanted_offchain_cats) == 1)
                     )
                     portals_fetch_limit = max(batch_limit, 80) if needs_wide_pool else batch_limit
 
@@ -1609,6 +1644,12 @@ class AnalyticsEngine:
 
                     analyzed = []
                     for raw in merged_raw:
+                        offchain_status: str | None = None
+                        offchain_addr: str | None = None
+                        if is_offchain:
+                            offchain_status, offchain_addr = self._classify_offchain_raw(raw)
+                            if offchain_status is None:
+                                continue
                         raw_market = str(raw.get("market") or "portals").lower()
                         res = await self.analyze_raw_listing(
                             raw,
@@ -1620,8 +1661,10 @@ class AnalyticsEngine:
                             allow_unlisted=is_offchain,
                         )
                         if res:
-                            if is_offchain:
-                                res.listing_status = "onchain_wallet" if res.owner_address else "offchain_profile"
+                            if is_offchain and offchain_status:
+                                res.listing_status = offchain_status
+                                if offchain_addr and not res.owner_address:
+                                    res.owner_address = offchain_addr
                             if used_fallback:
                                 res.is_live = False
                             analyzed.append(res)
@@ -1737,6 +1780,13 @@ class AnalyticsEngine:
             items = [i for i in items if i.visual_score >= 7.5 or i.is_monochrome or bool(i.harmony_label)]
         if nice_number_only:
             items = [i for i in items if i.number_bonus_percent > 0 or bool(i.number_badge) or bool(i.number_pattern)]
+
+        if is_offchain:
+            items = [i for i in items if i.listing_status in {"offchain_profile", "onchain_wallet"}]
+            if wanted_offchain_cats == {"profiles"}:
+                items = [i for i in items if i.listing_status == "offchain_profile"]
+            elif wanted_offchain_cats == {"wallets"}:
+                items = [i for i in items if i.listing_status == "onchain_wallet"]
 
         # Sorting within page
         if sort == "price_asc":

@@ -256,15 +256,29 @@ class TelegramBotService:
                 ref_uid = arg[len("ref_") :].strip()
                 if ref_uid and uid and ref_uid != uid:
                     credited = await cloud_store.record_user_referral(ref_uid, uid)
-                    if credited and self._bot:
+                    if credited and self.bot:
                         try:
-                            await self._bot.send_message(
-                                chat_id=int(ref_uid),
-                                text=(
+                            ref_lang = await cloud_store.get_user_language(ref_uid)
+                            ref_texts = {
+                                "ua": (
                                     "<b>Новий реферал у GiftKit!</b>\n\n"
                                     "За вашим посиланням приєднався новий користувач.\n"
                                     "Вам активовано <b>миттєве ручне оновлення цін без 5-хв очікування на 24 години</b>."
                                 ),
+                                "ru": (
+                                    "<b>Новый реферал в GiftKit!</b>\n\n"
+                                    "По вашей ссылке присоединился новый пользователь.\n"
+                                    "Вам активировано <b>мгновенное ручное обновление цен без 5-мин ожидания на 24 часа</b>."
+                                ),
+                                "en": (
+                                    "<b>New referral in GiftKit!</b>\n\n"
+                                    "A new user joined via your referral link.\n"
+                                    "You have unlocked <b>instant manual price refresh with no 5-min cooldown for 24 hours</b>."
+                                ),
+                            }
+                            await self.bot.send_message(
+                                chat_id=int(ref_uid),
+                                text=ref_texts.get(ref_lang, ref_texts["ua"]),
                             )
                         except Exception:
                             pass
@@ -277,15 +291,38 @@ class TelegramBotService:
                         await self._reply_xray(message, f"{g_short} #{g_num}")
                         return
 
-            text = (
-                "Привіт, це <b>GiftKit</b> — бот, який закриває три задачі NFT-трейдера:\n\n"
-                "• знайти дешеві NFT нижче ринку\n"
-                "• оцінити реальну ціну та ліквідність\n"
-                "• не проґавити конкурентів і продати з профітом\n\n"
-                "Моніторю 100+ колекцій на Portals, Getgems, MRKT та Tonnel, рахую Fair Value по реальних продажах, "
-                "веду портфель з Auto-Undercut і миттєво кидаю вигідні лоти в Telegram."
-            )
-            await message.answer(text, reply_markup=self._build_main_keyboard(tg_auth=tg_auth))
+            lang = await cloud_store.get_user_language(uid)
+            welcome_map = {
+                "ua": (
+                    "Привіт, це <b>GiftKit</b> — бот, який закриває три задачі NFT-трейдера:\n\n"
+                    "• знайти дешеві NFT нижче ринку\n"
+                    "• оцінити реальну ціну та ліквідність\n"
+                    "• не проґавити конкурентів і продати з профітом\n\n"
+                    "Моніторю 100+ колекцій на Portals, Getgems, MRKT та Tonnel, рахую Fair Value по реальних продажах, "
+                    "веду портфель з Auto-Undercut і миттєво кидаю вигідні лоти в Telegram.",
+                    "Відкрити GiftKit",
+                ),
+                "ru": (
+                    "Привет, это <b>GiftKit</b> — бот, который закрывает три задачи NFT-трейдера:\n\n"
+                    "• найти дешёвые NFT ниже рынка\n"
+                    "• оценить реальную цену и ликвидность\n"
+                    "• не упустить конкурентов и продать с профитом\n\n"
+                    "Мониторю 100+ коллекций на Portals, Getgems, MRKT и Tonnel, считаю Fair Value по реальным продажам, "
+                    "веду портфель с Auto-Undercut и мгновенно отправляю выгодные лоты в Telegram.",
+                    "Открыть GiftKit",
+                ),
+                "en": (
+                    "Hi, this is <b>GiftKit</b> — a bot built to solve three core tasks for NFT traders:\n\n"
+                    "• find underpriced NFTs below market floor\n"
+                    "• evaluate real Fair Value and liquidity\n"
+                    "• stay ahead of competitors and sell with profit\n\n"
+                    "I monitor 100+ collections across Portals, Getgems, MRKT and Tonnel, calculate Fair Value from real sales, "
+                    "track your portfolio with Auto-Undercut, and send instant deal alerts to Telegram.",
+                    "Open GiftKit",
+                ),
+            }
+            text, btn_label = welcome_map.get(lang, welcome_map["ua"])
+            await message.answer(text, reply_markup=self._build_main_keyboard(tg_auth=tg_auth, button_text=btn_label))
 
         @router.message(Command("stats"))
         async def cmd_stats(message: Message) -> None:
@@ -614,6 +651,7 @@ class TelegramBotService:
         listing: AnalyzedListing,
         rule_name: str,
         chat_id: str | None = None,
+        lang: str | None = None,
     ) -> bool:
         """Send photo alert card with inline trade buttons to user's Telegram chat (works on Vercel 24/7)."""
         target_chat = (chat_id or "").strip()
@@ -630,7 +668,10 @@ class TelegramBotService:
                 await self.resolve_chat_profile(target_chat)
             except Exception:
                 pass
-        caption = format_telegram_alert_html(listing, rule_name)
+        if lang is None:
+            from backend.services.cloud_store import cloud_store
+            lang = await cloud_store.get_user_language(target_chat)
+        caption = format_telegram_alert_html(listing, rule_name, lang=lang)
         kb = self._build_sniper_keyboard(listing)
         try:
             await self.bot.send_photo(chat_id=target_chat, photo=listing.photo_url, caption=caption, reply_markup=kb)

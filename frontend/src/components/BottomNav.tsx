@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type { TabKey } from '../types/api';
 import { haptic } from '../utils/format';
+import { useI18n } from '../i18n';
 
 interface BottomNavProps {
   activeTab: TabKey;
@@ -17,14 +18,14 @@ interface BottomNavProps {
 
 const TABS: {
   key: TabKey;
-  label: string;
+  labelKey: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
-  { key: 'scanner', label: 'Сканер', icon: Flame },
-  { key: 'analytics', label: 'Аналітика', icon: BarChart3 },
-  { key: 'sniper', label: 'Снайпер', icon: Crosshair },
-  { key: 'portfolio', label: 'Портфель', icon: Briefcase },
-  { key: 'markets', label: 'Маркети', icon: SlidersHorizontal },
+  { key: 'scanner', labelKey: 'nav.scanner', icon: Flame },
+  { key: 'analytics', labelKey: 'nav.analytics', icon: BarChart3 },
+  { key: 'sniper', labelKey: 'nav.sniper', icon: Crosshair },
+  { key: 'portfolio', labelKey: 'nav.portfolio', icon: Briefcase },
+  { key: 'markets', labelKey: 'nav.markets', icon: SlidersHorizontal },
 ];
 
 export const BottomNav: React.FC<BottomNavProps> = ({
@@ -32,10 +33,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onChange,
   undercutCount,
 }) => {
+  const { t } = useI18n();
   return (
     <nav className="lg:hidden sticky bottom-0 z-30 w-full backdrop-blur-lg bg-white/94 border-t border-[#E2E8F0] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
       <div className="max-w-[640px] mx-auto grid grid-cols-5 gap-1">
-        {TABS.map(({ key, label, icon: Icon }) => {
+        {TABS.map(({ key, labelKey, icon: Icon }) => {
           const isActive = activeTab === key;
           return (
             <button
@@ -68,7 +70,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   isActive ? 'font-extrabold text-[#0098EA]' : 'font-semibold'
                 }`}
               >
-                {label}
+                {t(labelKey)}
               </span>
             </button>
           );

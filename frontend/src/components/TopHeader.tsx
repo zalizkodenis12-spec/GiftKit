@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { getSessionToken } from '../api/client';
+import { useI18n } from '../i18n';
 import type {
   BeforeInstallPromptEvent,
   OverviewResponse,
@@ -39,14 +40,14 @@ interface TopHeaderProps {
 
 const DESKTOP_TABS: {
   key: TabKey;
-  label: string;
+  labelKey: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
-  { key: 'scanner', label: 'Сканер', icon: Flame },
-  { key: 'analytics', label: 'Аналітика', icon: BarChart3 },
-  { key: 'sniper', label: 'Снайпер', icon: Crosshair },
-  { key: 'portfolio', label: 'Портфель', icon: Briefcase },
-  { key: 'markets', label: 'Маркети', icon: SlidersHorizontal },
+  { key: 'scanner', labelKey: 'nav.scanner', icon: Flame },
+  { key: 'analytics', labelKey: 'nav.analytics', icon: BarChart3 },
+  { key: 'sniper', labelKey: 'nav.sniper', icon: Crosshair },
+  { key: 'portfolio', labelKey: 'nav.portfolio', icon: Briefcase },
+  { key: 'markets', labelKey: 'nav.markets', icon: SlidersHorizontal },
 ];
 
 function isIosDevice(): boolean {
@@ -84,6 +85,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onChangeTab,
   onNotify,
 }) => {
+  const { t } = useI18n();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState<boolean>(() => isStandaloneMode());
   const [showIosGuide, setShowIosGuide] = useState<boolean>(false);
@@ -210,7 +212,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             />
             <Diamond className="w-4.5 h-4.5 text-white fill-white/25 -z-10 absolute" />
             <span
-              title={isLiveConnected ? 'LIVE підключено' : 'Підключення до сервера...'}
+              title={isLiveConnected ? t('header.live_connected') : t('header.connecting')}
               className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
                 isLiveConnected ? 'bg-[#0098EA]' : 'bg-[#64748B] animate-pulse'
               }`}
@@ -240,7 +242,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                     </span>
                   </>
                 ) : (
-                  <span className="text-[#64748B] font-semibold">синхронізація...</span>
+                  <span className="text-[#64748B] font-semibold">{t('header.syncing')}</span>
                 )}
               </span>
             </div>
@@ -252,7 +254,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
           aria-label="Основна навігація"
           className="hidden md:flex items-center gap-1 bg-[#F4F7FB] p-1 rounded-2xl border border-[#E2E8F0]"
         >
-          {DESKTOP_TABS.map(({ key, label, icon: Icon }) => {
+          {DESKTOP_TABS.map(({ key, labelKey, icon: Icon }) => {
             const isActive = activeTab === key;
             return (
               <button
@@ -269,7 +271,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 }`}
               >
                 <Icon className={`w-4 h-4 ${isActive ? 'stroke-[2.3]' : 'stroke-[1.9]'}`} />
-                <span>{label}</span>
+                <span>{t(labelKey)}</span>
                 {key === 'portfolio' && undercutCount > 0 && (
                   <span className="min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-[#0098EA] text-white text-[10px] font-extrabold tabular-nums">
                     {undercutCount}
@@ -286,11 +288,11 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <button
               type="button"
               onClick={handleInstallClick}
-              title="Встановити GiftKit як додаток"
+              title={t('header.install_title')}
               className="flex items-center gap-1.5 h-8 px-3 rounded-xl bg-[#F8FAFC] hover:bg-[#E8F5FE] text-[#0B1120] hover:text-[#0077C8] text-[11.5px] font-bold transition-colors cursor-pointer border border-[#E2E8F0] hover:border-[#BAE3FC]"
             >
               <Download className="w-3.5 h-3.5 text-[#0098EA]" />
-              <span>Встановити</span>
+              <span>{t('header.install')}</span>
             </button>
           )}
         </div>
@@ -315,10 +317,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                 />
                 <div>
                   <h3 className="font-display text-[15px] font-extrabold text-[#0B1120]">
-                    Встановити GiftKit
+                    {t('header.ios_title')}
                   </h3>
                   <p className="text-[11px] font-medium text-[#64748B]">
-                    На Початковий екран iPhone / iPad
+                    {t('header.ios_subtitle')}
                   </p>
                 </div>
               </div>
@@ -337,7 +339,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                   <Share className="w-3.5 h-3.5 text-[#0098EA]" />
                 </span>
                 <p className="font-semibold leading-snug">
-                  1. Натисніть кнопку <b>«Поділитися»</b> у нижній панелі Safari
+                  {t('header.ios_step1')}
                 </p>
               </div>
               <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[#F4F7FB] border border-[#E2E8F0]">
@@ -345,7 +347,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
                   <PlusSquare className="w-3.5 h-3.5 text-[#0098EA]" />
                 </span>
                 <p className="font-semibold leading-snug">
-                  2. Оберіть <b>«На Початковий екран»</b> і натисніть <b>«Додати»</b>
+                  {t('header.ios_step2')}
                 </p>
               </div>
             </div>
@@ -355,7 +357,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
               onClick={() => setShowIosGuide(false)}
               className="w-full h-10 rounded-2xl ton-btn-primary text-xs font-extrabold cursor-pointer"
             >
-              Зрозуміло
+              {t('header.got_it')}
             </button>
           </div>
         </div>

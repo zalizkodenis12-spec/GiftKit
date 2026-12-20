@@ -24,6 +24,7 @@ import {
   ScannerFilterSidebar,
   type ScannerFilterState,
 } from '../components/ScannerFilterSidebar';
+import { useI18n } from '../i18n';
 
 interface ScannerPageProps {
   collections: CollectionSummary[];
@@ -50,6 +51,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   onSelectListing,
   onNotify,
 }) => {
+  const { t } = useI18n();
   const [items, setItems] = useState<AnalyzedListing[]>([]);
   const [arbitrage, setArbitrage] = useState<ArbitrageOpportunity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -90,6 +92,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     onSaleOnly: true,
     showLocked: true,
     selectedMarkets: MARKET_OPTIONS.map((m) => m.key),
+    offchainCategories: [],
     minPrice: '',
     maxPrice: '',
     niceNumberOnly: false,
@@ -195,6 +198,10 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   }, [selectedMarkets, proFilters.selectedMarkets]);
 
   const marketParam = effectiveMarkets.length > 0 ? effectiveMarkets.join(',') : undefined;
+  const offchainCategoryParam =
+    listingMode === 'offchain' && proFilters.offchainCategories.length > 0
+      ? proFilters.offchainCategories.join(',')
+      : undefined;
   const modelParam = proFilters.selectedModels.length > 0 ? proFilters.selectedModels.join(',') : undefined;
   const backdropParam = proFilters.selectedBackdrops.length > 0 ? proFilters.selectedBackdrops.join(',') : undefined;
   const symbolParam = proFilters.selectedSymbols.length > 0 ? proFilters.selectedSymbols.join(',') : undefined;
@@ -202,6 +209,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const maxPriceParam = proFilters.maxPrice ? Number(proFilters.maxPrice) : undefined;
 
   const activeProFiltersCount =
+    (listingMode === 'offchain' ? proFilters.offchainCategories.length : 0) +
     proFilters.selectedModels.length +
     proFilters.selectedBackdrops.length +
     proFilters.selectedSymbols.length +
@@ -241,6 +249,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
         collection: collection || undefined,
         market: marketParam,
         listing_mode: listingMode,
+        offchain_category: offchainCategoryParam,
         search: debouncedSearch || undefined,
         model: modelParam,
         backdrop: backdropParam,
@@ -295,6 +304,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     collection,
     marketParam,
     listingMode,
+    offchainCategoryParam,
     debouncedSearch,
     modelParam,
     backdropParam,
@@ -321,6 +331,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
         collection: collection || undefined,
         market: marketParam,
         listing_mode: listingMode,
+        offchain_category: offchainCategoryParam,
         search: debouncedSearch || undefined,
         model: modelParam,
         backdrop: backdropParam,
@@ -376,6 +387,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     collection,
     marketParam,
     listingMode,
+    offchainCategoryParam,
     debouncedSearch,
     modelParam,
     backdropParam,
@@ -418,8 +430,8 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     if (!instantRefreshUnlocked && lastManualRefreshRef.current > 0 && nowMs - lastManualRefreshRef.current < cooldownMs) {
       const waitMin = Math.max(1, Math.ceil((cooldownMs - (nowMs - lastManualRefreshRef.current)) / 60000));
       onNotify(
-        `Доступно через ~${waitMin} хв`,
-        'Запросіть 1 друга в Профілі (Маркети), щоб оновлювати миттєво 24г без ліміту',
+        t('scanner.cooldown_title', { min: waitMin }),
+        t('scanner.cooldown_desc'),
         'info',
       );
       return;
@@ -429,11 +441,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     try {
       await api.refreshScanner();
       await fetchInitialListings();
-      onNotify('Дані оновлено', 'Отримано свіжі лоти з усіх маркетів', 'success');
+      onNotify(t('scanner.refreshed_title'), t('scanner.refreshed_desc'), 'success');
     } catch (err) {
       onNotify(
-        'Помилка оновлення',
-        err instanceof Error ? err.message : 'Спробуйте ще раз',
+        t('scanner.refresh_err'),
+        err instanceof Error ? err.message : '',
         'error',
       );
     } finally {
@@ -462,15 +474,15 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
 
   const marketButtonLabel = (() => {
     if (selectedMarkets.length === 0 || selectedMarkets.length === MARKET_OPTIONS.length) {
-      return 'Маркет: Всі';
+      return t('scanner.market_all');
     }
     if (selectedMarkets.length <= 2) {
       const labels = selectedMarkets.map(
         (k) => MARKET_OPTIONS.find((m) => m.key === k)?.label || k,
       );
-      return `Маркет: ${labels.join(', ')}`;
+      return t('scanner.market_selected', { value: labels.join(', ') });
     }
-    return `Маркет: ${selectedMarkets.length} обрано`;
+    return t('scanner.market_count', { count: selectedMarkets.length });
   })();
 
   const handleClickArbitrage = async (opp: ArbitrageOpportunity) => {
@@ -502,17 +514,17 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
               <TrendingUp className="w-3.5 h-3.5 text-[#0098EA]" />
             </span>
             <h2 className="font-display text-[14px] font-extrabold text-[#0B1120]">
-              Крос-маркет Арбітраж
+              {t('scanner.arbitrage_title')}
             </h2>
           </div>
           <span className="text-[11px] font-bold text-[#0077C8] bg-[#E8F5FE] border border-[#BAE3FC] px-2.5 py-0.5 rounded-full tabular-nums">
-            {arbitrage.length} зв&apos;язок
+            {t('scanner.arbitrage_pairs', { count: arbitrage.length })}
           </span>
         </div>
 
         {arbitrage.length === 0 && !loading ? (
           <div className="ton-card rounded-2xl p-3 text-xs text-[#64748B] text-center">
-            Наразі спред між маркетами в межах комісій. Спробуйте оновити потік.
+            {t('scanner.arbitrage_empty')}
           </div>
         ) : (
           <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1 -mx-3 px-3 sm:mx-0 sm:px-0">
@@ -550,8 +562,8 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                         {opp.model_name
                           ? opp.model_name
                           : opp.type === 'instant_offer'
-                            ? 'Миттєвий офер'
-                            : 'Реальний лот'}
+                            ? t('scanner.instant_offer')
+                            : t('scanner.real_lot')}
                       </span>
                     </div>
                   </div>
@@ -643,7 +655,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
         </div>
         {listingMode === 'offchain' && (
           <p className="text-[11px] font-semibold text-[#64748B] text-center px-2">
-            Подарунки поза маркетами — відкрийте картку, щоб написати власнику напряму
+            {t('scanner.offchain_hint')}
           </p>
         )}
       </div>
@@ -657,14 +669,14 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             type="text"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Пошук: колекція, модель, фон або #номер..."
+            placeholder={t('scanner.search_placeholder')}
             className="w-full h-10 pl-8 pr-8 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] text-xs font-semibold text-[#0B1120] placeholder:text-[#64748B] focus:outline-none focus:border-[#0098EA] focus:bg-white transition-colors"
           />
           {searchText && (
             <button
               type="button"
               onClick={() => setSearchText('')}
-              aria-label="Очистити пошук"
+              aria-label={t('scanner.clear_search')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#334155] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
@@ -680,7 +692,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             className="h-10 w-full px-3 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] text-xs font-bold text-[#0B1120] focus:outline-none focus:border-[#0098EA]"
           >
             <option value="">
-              {collections.length > 0 ? `Всі колекції (${collections.length})` : 'Всі колекції (124)'}
+              {t('scanner.all_collections', { count: collections.length > 0 ? collections.length : 124 })}
             </option>
             {collections.map((c) => (
               <option key={c.short_name} value={c.short_name}>
@@ -696,7 +708,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             className="h-10 w-full rounded-xl bg-[#F4F7FB] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#0B1120] ${refreshing ? 'animate-spin' : ''}`} />
-            <span>Оновити</span>
+            <span>{t('scanner.refresh')}</span>
           </button>
         </div>
 
@@ -730,7 +742,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                     : 'bg-[#F4F7FB] text-[#0B1120] border-[#E2E8F0] hover:border-[#BAE3FC]'
                 }`}
               >
-                <span>Всі</span>
+                <span>{t('scanner.all')}</span>
                 {selectedMarkets.length === 0 && <Check className="w-3.5 h-3.5 text-[#0098EA]" />}
               </button>
 
@@ -771,7 +783,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Фільтри</span>
+            <span>{t('scanner.filters')}</span>
             {activeProFiltersCount > 0 && (
               <span
                 className={`px-1.5 py-0.2 rounded-md text-[10px] tabular-nums ${
@@ -792,7 +804,10 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   ? Math.max(0, (selectedCollectionObj.supply || 0) - (selectedCollectionObj.listed_count || 0))
                   : collections.reduce((acc, c) => acc + Math.max(0, (c.supply || 0) - (c.listed_count || 0)), 0);
                 if (offchainPool > filteredItems.length) {
-                  return `Показано ${filteredItems.length.toLocaleString('uk-UA')} із ${offchainPool.toLocaleString('uk-UA')} Off-chain`;
+                  return t('scanner.shown_of_offchain', {
+                    shown: filteredItems.length.toLocaleString('uk-UA'),
+                    total: offchainPool.toLocaleString('uk-UA'),
+                  });
                 }
               }
               const realTotal = Math.max(
@@ -802,11 +817,20 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   : 0,
               );
               if (realTotal > filteredItems.length) {
-                return `Показано ${filteredItems.length.toLocaleString('uk-UA')} із ${realTotal.toLocaleString('uk-UA')} ${
-                  listingMode === 'offchain' ? 'Off-chain' : 'на продажі'
-                }`;
+                return t(
+                  listingMode === 'offchain'
+                    ? 'scanner.shown_of_offchain'
+                    : 'scanner.shown_of_onsale',
+                  {
+                    shown: filteredItems.length.toLocaleString('uk-UA'),
+                    total: realTotal.toLocaleString('uk-UA'),
+                  },
+                );
               }
-              return `${filteredItems.length.toLocaleString('uk-UA')} ${listingMode === 'offchain' ? 'Off-chain' : 'лотів'}`;
+              return t(
+                listingMode === 'offchain' ? 'scanner.offchain_count' : 'scanner.lots_count',
+                { count: filteredItems.length.toLocaleString('uk-UA') },
+              );
             })()}
           </span>
 
@@ -815,11 +839,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             onChange={(e) => setSort(e.target.value as SortOption)}
             className="h-9 px-2.5 rounded-xl bg-[#F4F7FB] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] text-xs font-bold focus:outline-none focus:border-[#0098EA] cursor-pointer transition-colors shrink-0"
           >
-            <option value="discount_desc">Вигода</option>
-            <option value="visual_desc">Топ візуал</option>
-            <option value="profit_desc">Профіт TON</option>
-            <option value="price_asc">Дешевші</option>
-            <option value="newest">Нові</option>
+            <option value="discount_desc">{t('scanner.sort_discount')}</option>
+            <option value="visual_desc">{t('scanner.sort_visual')}</option>
+            <option value="profit_desc">{t('scanner.sort_profit')}</option>
+            <option value="price_asc">{t('scanner.sort_price_asc')}</option>
+            <option value="newest">{t('scanner.sort_newest')}</option>
           </select>
         </div>
       </section>
@@ -829,6 +853,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
         <ScannerFilterSidebar
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
+          listingMode={listingMode}
           filters={proFilters}
           onChangeFilters={(next) => {
             setProFilters(next);
@@ -843,6 +868,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
               onSaleOnly: true,
               showLocked: true,
               selectedMarkets: MARKET_OPTIONS.map((m) => m.key),
+              offchainCategories: [],
               minPrice: '',
               maxPrice: '',
               niceNumberOnly: false,
@@ -887,16 +913,16 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
           <div className="w-12 h-12 rounded-2xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center mx-auto mb-2.5">
             <SlidersHorizontal className="w-5 h-5 text-[#0098EA]" />
           </div>
-          <p className="text-sm font-bold text-[#0B1120]">Лотів за фільтром не знайдено</p>
+          <p className="text-sm font-bold text-[#0B1120]">{t('scanner.empty_title')}</p>
           <p className="text-xs text-[#64748B] mt-1">
-            Спробуйте змінити критерії візуалу, дисконту або обрати всі колекції.
+            {t('scanner.empty_desc')}
           </p>
           <button
             type="button"
             onClick={resetAllFilters}
             className="mt-3 px-4 py-2 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] text-xs font-bold cursor-pointer transition-colors"
           >
-            Скинути фільтри
+            {t('scanner.reset_filters')}
           </button>
         </div>
       ) : (
@@ -922,7 +948,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
             {loadingMore ? (
               <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#E2E8F0] text-xs font-bold text-[#334155] shadow-sm">
                 <Loader2 className="w-4 h-4 text-[#0098EA] animate-spin" />
-                <span>Завантажуємо нову партію NFT...</span>
+                <span>{t('scanner.loading_more')}</span>
               </div>
             ) : hasMore ? (
               <button
@@ -933,11 +959,11 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                 }}
                 className="px-5 py-2.5 rounded-xl bg-[#F4F7FB] hover:bg-[#E8F5FE] border border-[#E2E8F0] hover:border-[#BAE3FC] text-[#0B1120] text-xs font-bold cursor-pointer transition-colors"
               >
-                Завантажити ще
+                {t('scanner.load_more')}
               </button>
             ) : (
               <p className="text-[11px] font-semibold text-[#64748B]">
-                Завантажено всі доступні лоти ({filteredItems.length.toLocaleString('uk-UA')})
+                {t('scanner.all_loaded', { count: filteredItems.length.toLocaleString('uk-UA') })}
               </p>
             )}
           </div>

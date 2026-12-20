@@ -32,6 +32,7 @@ import {
 } from '../utils/format';
 import { NftCard } from '../components/NftCard';
 import { NftImage } from '../components/NftImage';
+import { useI18n } from '../i18n';
 
 export interface TwinsSeed {
   query: string;
@@ -96,6 +97,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
   onSelectListing,
   onNotify,
 }) => {
+  const { t } = useI18n();
   const [subTab, setSubTab] = useState<SubTab>(() => (initialTwinsSeed ? 'twins' : 'rules'));
 
   // Data
@@ -449,9 +451,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
       <div className="ton-card rounded-2xl p-1.5 w-full grid grid-cols-3 gap-1.5">
         {(
           [
-            ['rules', 'Правила', rules.filter((r) => r.enabled).length, Crosshair],
-            ['offers', 'Офери', offers.length, Zap],
-            ['twins', 'Двійники', twinsResult?.total ?? 0, Copy],
+            ['rules', t('sniper.tab_rules'), rules.filter((r) => r.enabled).length, Crosshair],
+            ['offers', t('sniper.tab_offers'), offers.length, Zap],
+            ['twins', t('sniper.tab_twins'), twinsResult?.total ?? 0, Copy],
           ] as const
         ).map(([key, label, count, Icon]) => {
           const active = subTab === key;
@@ -491,10 +493,10 @@ export const SniperPage: React.FC<SniperPageProps> = ({
           <div className="flex items-center justify-between px-0.5">
             <div>
               <h2 className="font-display text-[15px] font-extrabold text-[#0B1120]">
-                Правила Снайпера
+                {t('sniper.rules_title')}
               </h2>
               <p className="text-[11px] text-[#64748B]">
-                Миттєвий пошук недооцінених лотів, візуальних комбо та автобай
+                {t('sniper.rules_subtitle')}
               </p>
             </div>
             <button
@@ -506,7 +508,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
               className="ton-btn-primary h-9 px-3.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               <Plus className="w-4 h-4" />
-              <span>Нове правило</span>
+              <span>{t('sniper.new_rule')}</span>
             </button>
           </div>
 
@@ -521,9 +523,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
               <div className="w-11 h-11 rounded-2xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center mx-auto mb-2">
                 <Crosshair className="w-5 h-5 text-[#0098EA]" />
               </div>
-              <p className="text-sm font-bold text-[#0B1120]">Ще немає правил снайпера</p>
+              <p className="text-sm font-bold text-[#0B1120]">{t('sniper.rules_empty_title')}</p>
               <p className="text-xs text-[#64748B] mt-1">
-                Створіть правило, щоб отримувати миттєві картки в Telegram або активувати Автобай.
+                {t('sniper.rules_empty_desc')}
               </p>
             </div>
           ) : (
@@ -552,12 +554,12 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                             {rule.mode === 'autobuy' ? (
                               <>
                                 <Zap className="w-2.5 h-2.5" />
-                                Автобай
+                                {t('sniper.autobuy')}
                               </>
                             ) : (
                               <>
                                 <Bell className="w-2.5 h-2.5" />
-                                Алерт в ТГ
+                                {t('sniper.tg_alert')}
                               </>
                             )}
                           </span>
@@ -648,11 +650,11 @@ export const SniperPage: React.FC<SniperPageProps> = ({
           {/* Active User Offers */}
           <section className="lg:col-span-5 space-y-2.5">
             <h2 className="font-display text-[14px] font-extrabold text-[#0B1120] px-0.5">
-              Мої активні офери ({offers.length})
+              {t('sniper.my_offers', { count: offers.length })}
             </h2>
             {offers.length === 0 ? (
               <div className="ton-card rounded-2xl p-5 text-center text-xs text-[#64748B]">
-                У вас поки немає активних оферів. Оберіть колекцію з найширшим Bid-Ask спредом у Радарі Оферів.
+                {t('sniper.offers_empty')}
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -705,7 +707,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                               : 'bg-[#E8F5FE] text-[#0077C8] border-[#BAE3FC]'
                           }`}
                         >
-                          {offer.status === 'outbid' ? 'Перебито' : 'Топ-1'}
+                          {offer.status === 'outbid' ? t('sniper.outbid_status') : t('sniper.top1_status')}
                         </span>
                       </div>
 
@@ -716,7 +718,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                           className="flex-1 h-9 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] text-[11px] font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
                           <Zap className="w-3.5 h-3.5" />
-                          <span>Перебити +0.1 TON</span>
+                          <span>{t('sniper.outbid_btn')}</span>
                         </button>
                         <button
                           type="button"
@@ -726,7 +728,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                           }}
                           className="h-9 px-2.5 rounded-xl bg-[#F8FAFC] hover:bg-[#E8F5FE] border border-[#E2E8F0] hover:border-[#BAE3FC] text-[#0B1120] hover:text-[#0077C8] text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer"
                         >
-                          <span>На маркет</span>
+                          <span>{t('sniper.to_market')}</span>
                           <ExternalLink className="w-3 h-3" />
                         </button>
                         <button
@@ -734,7 +736,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                           onClick={() => handleDeleteOffer(offer)}
                           className="h-9 px-2.5 rounded-xl bg-[#F8FAFC] hover:bg-[#FEF2F2] border border-[#E2E8F0] hover:border-[#FECACA] text-[#334155] hover:text-[#DC2626] text-[11px] font-bold cursor-pointer transition-colors"
                         >
-                          Скасувати
+                          {t('sniper.cancel')}
                         </button>
                       </div>
                     </div>
@@ -749,10 +751,10 @@ export const SniperPage: React.FC<SniperPageProps> = ({
             <div className="flex items-center justify-between gap-2 px-0.5">
               <div>
                 <h2 className="font-display text-[14px] font-extrabold text-[#0B1120]">
-                  Радар Оферів (Найкращі Bid-Ask Спреди)
+                  {t('sniper.radar_title')}
                 </h2>
                 <p className="text-[11px] text-[#64748B]">
-                  Натисніть на колекцію для X-Ray аналізу NFT або кнопку «Офер» для виставлення біду
+                  {t('sniper.radar_subtitle')}
                 </p>
               </div>
               <button
@@ -762,7 +764,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                 className="h-8 px-2.5 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${refreshingRadar ? 'animate-spin' : ''}`} />
-                <span>Оновити радар</span>
+                <span>{t('sniper.refresh_radar')}</span>
               </button>
             </div>
 
@@ -842,7 +844,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                       }}
                       className="ton-btn-primary h-9 px-3 rounded-xl text-[11px] font-bold shrink-0 cursor-pointer"
                     >
-                      Офер
+                      {t('sniper.offer_btn')}
                     </button>
                   </div>
                 );

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import html as html_lib
 import json
+import re
 import sys
 import types
 import urllib.parse
@@ -31,7 +33,7 @@ else:
 from fastapi import Body, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
@@ -57,7 +59,7 @@ from backend.services.getgems_client import getgems_client
 from backend.services.mrkt_client import mrkt_client
 from backend.services.mtproto_auth import mtproto_auth
 from backend.services.multi_market import multi_market
-from backend.services.portals_client import portals_client
+from backend.services.portals_client import gift_photo_url, portals_client
 from backend.services.sniper_engine import sniper_engine
 from backend.services.telegram_bot import telegram_bot_service
 from backend.services.tonnel_client import tonnel_client
@@ -470,6 +472,92 @@ async def post_auth_session(
     }
 
 
+@app.get("/api/user/language")
+async def get_user_language(request: Request) -> dict[str, Any]:
+    """Return user's saved UI & Telegram notification language ('ua' | 'ru' | 'en')."""
+    user = await get_request_user(request)
+    uid = user["tg_user_id"]
+    lang = await cloud_store.get_user_language(uid)
+    return {"ok": True, "user_id": uid, "lang": lang}
+
+
+@app.post("/api/user/language")
+async def post_user_language(
+    request: Request,
+    body: dict[str, Any] = Body(...),
+) -> dict[str, Any]:
+    """Save user's preferred UI & Telegram notification language ('ua' | 'ru' | 'en')."""
+    user = await get_request_user(request)
+    uid = user["tg_user_id"]
+    raw_lang = str((body or {}).get("lang") or "").strip().lower()
+    if raw_lang not in cloud_store.VALID_LANGUAGES:
+        raise HTTPException(
+            status_code=400,
+            detail="Непідтримувана мова. Доступні варіанти: ua, ru, en",
+        )
+    saved = await cloud_store.save_user_language(uid, raw_lang)
+    return {"ok": True, "user_id": uid, "lang": saved}
+
+
+@app.get("/g/{short_name}/{number}", response_class=HTMLResponse)
+async def get_opengraph_gift_share(short_name: str, number: int) -> HTMLResponse:
+    """OpenGraph NFT share page with exact Fragment NFT photo and instant GiftKit deep-launch."""
+    clean_short = re.sub(r"[^A-Za-z0-9]", "", (short_name or "").strip()).lower()
+    if not clean_short or number <= 0:
+        raise HTTPException(status_code=400, detail="Некоректний ідентифікатор подарунка")
+
+    photo_url = gift_photo_url(clean_short, number)
+    col_name = clean_short.title()
+    floor_str = "—"
+    try:
+        cols = await analytics_engine.get_collections_summary(limit=250)
+        matched = next((c for c in cols if c.short_name == clean_short), None)
+        if matched:
+            col_name = matched.name or col_name
+            if matched.floor_price and matched.floor_price > 0:
+                floor_str = f"{matched.floor_price:.2f}"
+    except Exception as exc:
+        logger.debug(f"OG share metadata lookup skipped for {clean_short}: {exc}")
+
+    og_title = f"{col_name} #{number} · GiftKit"
+    og_desc = f"Флор: {floor_str} TON · Перевірити Fair Value, монохром та двійників 1:1 у GiftKit"
+    gift_slug = f"{clean_short}_{number}"
+    redirect_url = f"/?gift={urllib.parse.quote(gift_slug)}"
+
+    esc_title = html_lib.escape(og_title, quote=True)
+    esc_desc = html_lib.escape(og_desc, quote=True)
+    esc_photo = html_lib.escape(photo_url, quote=True)
+    esc_redirect = html_lib.escape(redirect_url, quote=True)
+    js_slug = json.dumps(gift_slug)
+
+    page_html = f"""<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{esc_title}</title>
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="GiftKit" />
+  <meta property="og:title" content="{esc_title}" />
+  <meta property="og:description" content="{esc_desc}" />
+  <meta property="og:image" content="{esc_photo}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{esc_title}" />
+  <meta name="twitter:description" content="{esc_desc}" />
+  <meta name="twitter:image" content="{esc_photo}" />
+  <meta http-equiv="refresh" content="0;url={esc_redirect}" />
+  <script>window.location.replace("/?gift=" + encodeURIComponent({js_slug}));</script>
+</head>
+<body style="background:#0B0E14;color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;">
+  <div style="text-align:center;padding:24px;">
+    <p style="margin:0 0 12px;font-size:16px;font-weight:600;">{esc_title}</p>
+    <a href="{esc_redirect}" style="color:#38BDF8;text-decoration:none;font-size:14px;">Відкрити у GiftKit →</a>
+  </div>
+</body>
+</html>"""
+    return HTMLResponse(content=page_html, status_code=200)
+
+
 @app.get("/api/auth/me")
 async def get_auth_me(request: Request) -> dict[str, Any]:
     """Return current authenticated user profile and signed state envelope."""
@@ -702,6 +790,7 @@ async def get_scanner_listings(
     visual_top_only: bool = Query(default=False),
     nice_number_only: bool = Query(default=False),
     listing_mode: str = Query(default="onchain"),
+    offchain_category: str | None = Query(default=None),
     sort: str = Query(default="discount_desc"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int | None = Query(default=None, ge=0),
@@ -740,6 +829,7 @@ async def get_scanner_listings(
                 visual_top_only=visual_top_only,
                 nice_number_only=nice_number_only,
                 listing_mode=clean_mode,
+                offchain_category=offchain_category,
                 sort=sort,
                 limit=limit,
                 offset=eff_offset,
@@ -764,6 +854,7 @@ async def get_scanner_listings(
             visual_top_only=visual_top_only,
             nice_number_only=nice_number_only,
             listing_mode=clean_mode,
+            offchain_category=offchain_category,
             sort=sort,
             limit=limit,
             offset=eff_offset,

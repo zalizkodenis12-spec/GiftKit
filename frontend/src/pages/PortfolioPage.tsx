@@ -20,6 +20,7 @@ import {
   openExternalLink,
 } from '../utils/format';
 import { NftImage } from '../components/NftImage';
+import { useI18n } from '../i18n';
 
 interface PortfolioPageProps {
   portfolio: PortfolioResponse | null;
@@ -39,6 +40,7 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
   onReload,
   onNotify,
 }) => {
+  const { t } = useI18n();
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
@@ -116,7 +118,7 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
       {/* Compact Header Summary Card */}
       <section className="rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-[#0098EA] via-[#0086D6] to-[#0070B8] text-white shadow-lg shadow-[#0098EA]/20">
         <p className="text-[11px] font-bold uppercase tracking-wider text-white/80">
-          Портфель · Збережені NFT
+          {t('portfolio.header_label')}
         </p>
         <div className="flex items-baseline gap-2.5 mt-1 tabular-nums">
           <span className="font-display text-2xl sm:text-3xl font-extrabold">
@@ -142,7 +144,7 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
           <div className="w-12 h-12 rounded-2xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center mx-auto mb-2.5">
             <Briefcase className="w-5 h-5 text-[#0098EA]" />
           </div>
-          <p className="text-sm font-extrabold text-[#0B1120]">Портфель порожній</p>
+          <p className="text-sm font-extrabold text-[#0B1120]">{t('portfolio.empty_title')}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -191,7 +193,7 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
                         disabled={isDeleting}
                         onClick={(e) => handleDelete(e, item)}
                         className="p-1.5 rounded-lg text-[#64748B] hover:text-[#DC2626] hover:bg-[#FEF2F2] transition-colors cursor-pointer shrink-0 disabled:opacity-50"
-                        title="Видалити з портфеля"
+                        title={t('portfolio.delete_title')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -214,7 +216,7 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
                     <div className="grid grid-cols-2 gap-1.5 mt-2 text-[11px] tabular-nums">
                       <div className="rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] px-2 py-1">
                         <span className="block text-[9.5px] text-[#64748B] font-semibold">
-                          Ціна збереження
+                          {t('portfolio.saved_price')}
                         </span>
                         <span className="font-extrabold text-[#0B1120]">
                           {formatTon(item.buy_price)} TON
@@ -222,7 +224,7 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
                       </div>
                       <div className="rounded-lg bg-[#F0F8FF] border border-[#BAE3FC] px-2 py-1">
                         <span className="block text-[9.5px] text-[#0077C8] font-semibold">
-                          Живий флор
+                          {t('portfolio.live_floor')}
                         </span>
                         <span className="font-extrabold text-[#0077C8]">
                           {formatTon(item.current_floor)} TON
@@ -243,7 +245,7 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
                     className="flex-1 h-9 rounded-xl ton-btn-primary text-white text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
                     <Eye className="w-3.5 h-3.5" />
-                    <span>{isOpening ? 'Відкриття...' : 'Відкрити на весь екран'}</span>
+                    <span>{isOpening ? t('portfolio.opening') : t('portfolio.open_fullscreen')}</span>
                   </button>
                   {tgNftUrl && (
                     <button

@@ -115,33 +115,138 @@ def _collect_gem_reasons(
     return reasons
 
 
-def format_telegram_alert_html(listing: AnalyzedListing, rule_name: str = "Снайпер PRO") -> str:
-    """Format crisp zero-emoji Telegram HTML alert card matching Mini App preview."""
+_ALERT_I18N: dict[str, dict[str, str]] = {
+    "ua": {
+        "signal_header": "СНАЙПЕР-СИГНАЛ",
+        "rule": "Правило",
+        "listing_price": "Ціна лота",
+        "collection_floor": "Флор колекції",
+        "model_floor": "Флор моделі",
+        "fair_value": "Справедлива ціна (Fair Value)",
+        "discount": "знижка",
+        "net_profit": "Чистий профіт після комісій",
+        "sell_on": "продаж на",
+        "liquidity": "Ліквідність",
+        "sales_24h": "Продажів 24г",
+        "recent_sales": "Останні продажі",
+        "visual": "Візуал",
+        "monochrome": "Монохром",
+        "nice_number": "Красивий номер",
+        "symbol_icon": "Фонова іконка",
+        "why_good": "Чому годний",
+        "trend_24h": "Тренд 24г",
+        "rare_combo": "Рідкісне комбо",
+        "thin_floor": "Тонкий стакан",
+        "vision_note": "Оцінка візуалу",
+        "trait_analysis": "Трейт-аналіз",
+        "attr_model": "Модель",
+        "attr_backdrop": "Фон",
+        "attr_symbol": "Символ",
+        "attr_floor": "флор",
+        "attr_default": "Атрибути: Стандартні",
+        "verdict": "Вердикт",
+    },
+    "ru": {
+        "signal_header": "СНАЙПЕР-СИГНАЛ",
+        "rule": "Правило",
+        "listing_price": "Цена лота",
+        "collection_floor": "Флор коллекции",
+        "model_floor": "Флор модели",
+        "fair_value": "Справедливая цена (Fair Value)",
+        "discount": "скидка",
+        "net_profit": "Чистый профит после комиссий",
+        "sell_on": "продажа на",
+        "liquidity": "Ликвидность",
+        "sales_24h": "Продаж 24ч",
+        "recent_sales": "Последние продажи",
+        "visual": "Визуал",
+        "monochrome": "Монохром",
+        "nice_number": "Красивый номер",
+        "symbol_icon": "Фоновая иконка",
+        "why_good": "Почему годный",
+        "trend_24h": "Тренд 24ч",
+        "rare_combo": "Редкое комбо",
+        "thin_floor": "Тонкий стакан",
+        "vision_note": "Оценка визуала",
+        "trait_analysis": "Трейт-анализ",
+        "attr_model": "Модель",
+        "attr_backdrop": "Фон",
+        "attr_symbol": "Символ",
+        "attr_floor": "флор",
+        "attr_default": "Атрибуты: Стандартные",
+        "verdict": "Вердикт",
+    },
+    "en": {
+        "signal_header": "SNIPER SIGNAL",
+        "rule": "Rule",
+        "listing_price": "Listing price",
+        "collection_floor": "Collection floor",
+        "model_floor": "Model floor",
+        "fair_value": "Fair Value",
+        "discount": "discount",
+        "net_profit": "Net profit",
+        "sell_on": "sell on",
+        "liquidity": "Liquidity",
+        "sales_24h": "Sales 24h",
+        "recent_sales": "Recent sales",
+        "visual": "Visual",
+        "monochrome": "Monochrome",
+        "nice_number": "Nice number",
+        "symbol_icon": "Backdrop symbol",
+        "why_good": "Edge",
+        "trend_24h": "24h Trend",
+        "rare_combo": "Rare combo",
+        "thin_floor": "Thin orderbook",
+        "vision_note": "Visual assessment",
+        "trait_analysis": "Trait analysis",
+        "attr_model": "Model",
+        "attr_backdrop": "Backdrop",
+        "attr_symbol": "Symbol",
+        "attr_floor": "floor",
+        "attr_default": "Attributes: Standard",
+        "verdict": "Verdict",
+    },
+}
+
+
+def format_telegram_alert_html(
+    listing: AnalyzedListing,
+    rule_name: str = "Снайпер PRO",
+    lang: str = "ua",
+) -> str:
+    """Format crisp zero-emoji Telegram HTML alert card localized in ua | ru | en."""
+    clean_lang = str(lang or "ua").strip().lower()
+    t = _ALERT_I18N.get(clean_lang, _ALERT_I18N["ua"])
+
     title = html.escape(f"{listing.collection_name} #{listing.number}")
     rule_esc = html.escape(rule_name)
     mode_tag = "DRY RUN" if runtime_config.dry_run else "LIVE"
 
+    label_map = {
+        "model": t["attr_model"],
+        "backdrop": t["attr_backdrop"],
+        "symbol": t["attr_symbol"],
+    }
     attrs_lines: list[str] = []
     for attr in listing.attributes:
-        label_map = {"model": "Модель", "backdrop": "Фон", "symbol": "Символ"}
         lbl = label_map.get(attr.type, attr.type)
         attrs_lines.append(
-            f"  - {lbl}: <b>{html.escape(attr.value)}</b> ({attr.rarity_percent}% | флор {attr.trait_floor} TON)"
+            f"  - {lbl}: <b>{html.escape(attr.value)}</b> ({attr.rarity_percent}% | {t['attr_floor']} {attr.trait_floor} TON)"
         )
-    attrs_block = "\n".join(attrs_lines) if attrs_lines else "  - Атрибути: Стандартні"
+    attrs_block = "\n".join(attrs_lines) if attrs_lines else f"  - {t['attr_default']}"
 
     sales_block = ", ".join(f"{s.price} TON" for s in listing.recent_sales[:3]) or f"{listing.collection_floor} TON"
 
     # Visual & harmony line (zero emojis)
     visual_details: list[str] = []
     if listing.is_monochrome:
-        visual_details.append("Монохром")
+        visual_details.append(t["monochrome"])
     if listing.harmony_label and listing.harmony_label != "Монохром":
         visual_details.append(listing.harmony_label)
     if not visual_details and listing.visual_tag:
         visual_details.append(listing.visual_tag)
     visual_suffix = f" ({html.escape(' / '.join(visual_details))})" if visual_details else ""
-    visual_line = f"\n<b>Візуал:</b> <b>{listing.visual_score:.1f}/10</b>{visual_suffix}"
+    visual_line = f"\n<b>{t['visual']}:</b> <b>{listing.visual_score:.1f}/10</b>{visual_suffix}"
 
     # Nice number line
     number_text = listing.number_pattern or (
@@ -149,7 +254,7 @@ def format_telegram_alert_html(listing: AnalyzedListing, rule_name: str = "Сн�
     )
     number_bonus_txt = f" (+{listing.number_bonus_percent:.0f}%)" if listing.number_bonus_percent > 0 else ""
     badge_line = (
-        f"\n<b>Красивий номер:</b> {html.escape(number_text)}{number_bonus_txt}"
+        f"\n<b>{t['nice_number']}:</b> {html.escape(number_text)}{number_bonus_txt}"
         if number_text
         else ""
     )
@@ -157,7 +262,7 @@ def format_telegram_alert_html(listing: AnalyzedListing, rule_name: str = "Сн�
     # Background symbol (icon) line
     symbol_bonus_txt = f" (+{listing.symbol_bonus_percent:.0f}%)" if listing.symbol_bonus_percent > 0 else ""
     symbol_line = (
-        f"\n<b>Фонова іконка:</b> {html.escape(listing.symbol_badge)}{symbol_bonus_txt}"
+        f"\n<b>{t['symbol_icon']}:</b> {html.escape(listing.symbol_badge)}{symbol_bonus_txt}"
         if listing.symbol_badge
         else ""
     )
@@ -165,7 +270,7 @@ def format_telegram_alert_html(listing: AnalyzedListing, rule_name: str = "Сн�
     # Exact reason why this deal passed the strict filter
     reasons = _collect_gem_reasons(listing)
     reasons_line = (
-        f"\n<b>Чому годний:</b> {html.escape(' + '.join(reasons[:3]))}"
+        f"\n<b>{t['why_good']}:</b> {html.escape(' + '.join(reasons[:3]))}"
         if reasons
         else ""
     )
@@ -173,37 +278,37 @@ def format_telegram_alert_html(listing: AnalyzedListing, rule_name: str = "Сн�
     # 24h Trend line
     trend_line = ""
     if listing.trend_label:
-        trend_line = f"\n<b>Тренд 24г:</b> {html.escape(listing.trend_label)} (+{listing.trend_boost_percent:.0f}%)"
+        trend_line = f"\n<b>{t['trend_24h']}:</b> {html.escape(listing.trend_label)} (+{listing.trend_boost_percent:.0f}%)"
 
     combo_line = (
-        f"\n<b>Рідкісне комбо:</b> {html.escape(listing.combo_label)}"
+        f"\n<b>{t['rare_combo']}:</b> {html.escape(listing.combo_label)}"
         if listing.is_rare_combo and listing.combo_label
         else ""
     )
     thin_line = (
-        f"\n<b>Тонкий стакан:</b> {html.escape(listing.thin_floor_warning)}"
+        f"\n<b>{t['thin_floor']}:</b> {html.escape(listing.thin_floor_warning)}"
         if listing.thin_floor_warning
         else ""
     )
     vision_note = (
-        f"\n<i>Оцінка візуалу: {html.escape(listing.ai_vision_comment)}</i>"
+        f"\n<i>{t['vision_note']}: {html.escape(listing.ai_vision_comment)}</i>"
         if listing.ai_vision_comment
         else ""
     )
 
     return (
-        f"<b>СНАЙПЕР-СИГНАЛ [{mode_tag}]</b>\n"
-        f"Правило: <i>{rule_esc}</i>{reasons_line}\n\n"
+        f"<b>{t['signal_header']} [{mode_tag}]</b>\n"
+        f"{t['rule']}: <i>{rule_esc}</i>{reasons_line}\n\n"
         f"<b>{title}</b> ({listing.market.upper()})\n"
-        f"Ціна лота: <b>{listing.price} TON</b>\n"
-        f"Флор колекції: <b>{listing.collection_floor} TON</b> | Флор моделі: <b>{listing.model_floor} TON</b>\n"
-        f"Справедлива ціна (Fair Value): <b>{listing.fair_value} TON</b> (знижка <b>{listing.discount_percent:+.1f}%</b>)\n"
-        f"Чистий профіт після комісій: <b>{listing.net_profit_ton:+.2f} TON ({listing.net_profit_percent:+.1f}%)</b> -> продаж на <b>{listing.best_sell_market.upper()}</b>\n"
-        f"Ліквідність: <b>{listing.liquidity_score}/100</b> | Продажів 24г: <b>{listing.sales_24h}</b>\n"
-        f"Останні продажі: <code>{sales_block}</code>"
+        f"{t['listing_price']}: <b>{listing.price} TON</b>\n"
+        f"{t['collection_floor']}: <b>{listing.collection_floor} TON</b> | {t['model_floor']}: <b>{listing.model_floor} TON</b>\n"
+        f"{t['fair_value']}: <b>{listing.fair_value} TON</b> ({t['discount']} <b>{listing.discount_percent:+.1f}%</b>)\n"
+        f"{t['net_profit']}: <b>{listing.net_profit_ton:+.2f} TON ({listing.net_profit_percent:+.1f}%)</b> -> {t['sell_on']} <b>{listing.best_sell_market.upper()}</b>\n"
+        f"{t['liquidity']}: <b>{listing.liquidity_score}/100</b> | {t['sales_24h']}: <b>{listing.sales_24h}</b>\n"
+        f"{t['recent_sales']}: <code>{sales_block}</code>"
         f"{visual_line}{badge_line}{symbol_line}{trend_line}{combo_line}{thin_line}{vision_note}\n\n"
-        f"<b>Трейт-аналіз:</b>\n{attrs_block}\n\n"
-        f"Вердикт: <b>{html.escape(listing.verdict_label)}</b>"
+        f"<b>{t['trait_analysis']}:</b>\n{attrs_block}\n\n"
+        f"{t['verdict']}: <b>{html.escape(listing.verdict_label)}</b>"
     )
 
 
@@ -721,13 +826,17 @@ class SniperEngine:
                     if cloud_store.is_configured:
                         await cloud_store.mark_alert_seen(dedup_key)
 
-                    tg_html = format_telegram_alert_html(listing, rule_label)
+                    admin_lang = await cloud_store.get_user_language(admin_uid)
+                    tg_html = format_telegram_alert_html(listing, rule_label, lang=admin_lang)
                     tg_sent = False
                     if self._send_tg_alert:
                         try:
-                            tg_sent = await self._send_tg_alert(listing, rule_label, chat_id=admin_uid)
+                            tg_sent = await self._send_tg_alert(listing, rule_label, chat_id=admin_uid, lang=admin_lang)
                         except TypeError:
-                            tg_sent = await self._send_tg_alert(listing, rule_label)
+                            try:
+                                tg_sent = await self._send_tg_alert(listing, rule_label, chat_id=admin_uid)
+                            except TypeError:
+                                tg_sent = await self._send_tg_alert(listing, rule_label)
                         except Exception as exc:
                             logger.warning(f"Pro sniper Telegram dispatch error: {exc}")
 
@@ -923,13 +1032,17 @@ class SniperEngine:
                         else:
                             autobuy_note = f" [Автовикуп: {buy_res.get('message')}]"
 
-                tg_html = format_telegram_alert_html(listing, rule["name"])
+                rule_lang = await cloud_store.get_user_language(rule_uid)
+                tg_html = format_telegram_alert_html(listing, rule["name"], lang=rule_lang)
                 tg_sent = False
                 if self._send_tg_alert:
                     try:
-                        tg_sent = await self._send_tg_alert(listing, rule["name"], chat_id=rule_uid)
+                        tg_sent = await self._send_tg_alert(listing, rule["name"], chat_id=rule_uid, lang=rule_lang)
                     except TypeError:
-                        tg_sent = await self._send_tg_alert(listing, rule["name"])
+                        try:
+                            tg_sent = await self._send_tg_alert(listing, rule["name"], chat_id=rule_uid)
+                        except TypeError:
+                            tg_sent = await self._send_tg_alert(listing, rule["name"])
                     except Exception as exc:
                         logger.warning(f"Sniper Telegram dispatch error: {exc}")
 
@@ -1009,11 +1122,14 @@ class SniperEngine:
                 }
             )
         rule_name = "Тестовий Снайпер-сигнал PRO"
-        tg_html = format_telegram_alert_html(best, rule_name)
+        user_lang = await cloud_store.get_user_language(uid)
+        tg_html = format_telegram_alert_html(best, rule_name, lang=user_lang)
 
         tg_sent = False
         if self._send_tg_alert:
             try:
+                tg_sent = await self._send_tg_alert(best, rule_name, chat_id=uid, lang=user_lang)
+            except TypeError:
                 tg_sent = await self._send_tg_alert(best, rule_name)
             except Exception as exc:
                 logger.warning(f"Test alert Telegram send error: {exc}")

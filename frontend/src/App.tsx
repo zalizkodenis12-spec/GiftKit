@@ -158,16 +158,51 @@ export const App: React.FC = () => {
     let mounted = true;
 
     const bootSessionAndDeepLink = async () => {
-      // 0ms Instant Deep-Link Check (?nft=... or ?listing_id=... or Telegram start_param)
+      // 0ms Instant Deep-Link Check (?gift=short_num, ?nft=..., ?listing_id=..., or Telegram start_param)
       let nftParam: string | null = null;
       try {
         const sp = new URLSearchParams(window.location.search);
         const startParam = window.Telegram?.WebApp?.initDataUnsafe?.start_param || '';
-        const parsedStartNft = startParam.startsWith('nft_')
-          ? startParam.slice(4)
-          : startParam;
-        nftParam =
-          sp.get('nft') || sp.get('listing_id') || (parsedStartNft ? parsedStartNft : null);
+        const giftQuery = sp.get('gift');
+        const startGiftParam = startParam.startsWith('gift_')
+          ? startParam.slice(5)
+          : null;
+        const directGift = giftQuery || startGiftParam;
+
+        if (directGift) {
+          const match = directGift.trim().match(/^([a-zA-Z0-9]+)[_-](\d+)$/);
+          const xrayQuery = match ? `${match[1]} #${match[2]}` : directGift.trim();
+
+          if (giftQuery) {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('gift');
+            const nextSearch = cleanUrl.searchParams.toString();
+            window.history.replaceState(
+              {},
+              '',
+              `${cleanUrl.pathname}${nextSearch ? `?${nextSearch}` : ''}${cleanUrl.hash}`,
+            );
+          }
+
+          api
+            .runXRay(xrayQuery)
+            .then((xrayRes) => {
+              if (mounted && xrayRes?.item) {
+                setDrawerItem(xrayRes.item);
+                setDrawerRec(xrayRes.recommendation);
+                setDrawerSales(xrayRes.comparable_sales);
+              }
+            })
+            .catch(() => {});
+        } else {
+          const parsedStartNft = startParam.startsWith('nft_')
+            ? startParam.slice(4)
+            : startParam && !startParam.startsWith('ref_')
+              ? startParam
+              : '';
+          nftParam =
+            sp.get('nft') || sp.get('listing_id') || (parsedStartNft ? parsedStartNft : null);
+        }
 
         if (nftParam) {
           const colParam = sp.get('col') || sp.get('collection');

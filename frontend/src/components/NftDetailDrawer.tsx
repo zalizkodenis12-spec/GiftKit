@@ -38,6 +38,7 @@ import {
   openExternalLink,
 } from '../utils/format';
 import { NftImage } from './NftImage';
+import { useI18n } from '../i18n';
 
 interface NftDetailDrawerProps {
   item: AnalyzedListing | null;
@@ -78,6 +79,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
   onFindTwins,
   onNotify,
 }) => {
+  const { t } = useI18n();
   const [busyAction, setBusyAction] = useState<'buy' | 'offer' | 'portfolio' | null>(null);
   const [targetSell, setTargetSell] = useState<string>('');
   const [visionLoading, setVisionLoading] = useState(false);
@@ -170,25 +172,25 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
   const resolvedStatus = (() => {
     if (item.listing_status === 'listed') {
       return {
-        label: 'Виставлено на продаж',
+        label: t('drawer.status_listed'),
         badgeClass: 'bg-[#0098EA] text-white border-[#0098EA]',
       };
     }
     const st = ownerInfo?.ownership_status || item.listing_status || '';
     if (st === 'onchain_wallet') {
       return {
-        label: 'On-chain (можна кинути офер)',
+        label: t('drawer.status_onchain_wallet'),
         badgeClass: 'bg-[#E8F5FE] text-[#0077C8] border-[#BAE3FC]',
       };
     }
     if (st === 'offchain_profile' || st === 'offchain_hidden') {
       return {
-        label: 'Off-chain (у профілі)',
+        label: t('drawer.status_offchain_profile'),
         badgeClass: 'bg-[#F4F7FB] text-[#334155] border-[#CBD5E1]',
       };
     }
     return {
-      label: 'Виставлено на продаж',
+      label: t('drawer.status_listed'),
       badgeClass: 'bg-[#E8F5FE] text-[#0077C8] border-[#BAE3FC]',
     };
   })();
@@ -199,22 +201,28 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
     item.price * 0.85
   ).toFixed(1);
   const isOffchain = Boolean(item.listing_status && item.listing_status !== 'listed');
-  const offerText = `Привіт! Цікавить твій подарунок ${item.collection_name} #${item.number}${
-    modelName ? ` (${modelName})` : ''
-  }. Готовий швидко купити за ${suggestedOffer} TON через офіційний маркет (Portals / Fragment). Якщо цікаво — напиши!`;
+  const offerText = t('drawer.offer_template', {
+    collection: item.collection_name,
+    number: item.number,
+    model: modelName ? ` (${modelName})` : '',
+    price: suggestedOffer,
+  });
 
   const overpayWarningText =
     item.overpay_warning ||
     (typeof item.overpay_model_percent === 'number' && item.overpay_model_percent >= 15
-      ? `Увага: переплата +${Math.round(item.overpay_model_percent)}% до флору моделі`
+      ? t('drawer.overpay_warning', { pct: Math.round(item.overpay_model_percent) })
       : null);
 
   const handleShareGift = () => {
     haptic('light');
-    const giftLink = `https://t.me/GiftKit_bot?start=gift_${item.short_name}_${item.number}`;
-    const shareText = `глянув ${item.collection_name} #${item.number} за ${formatTon(item.price)} TON (оцінка ${formatTon(
-      item.fair_value || item.collection_floor,
-    )} TON) у @GiftKit_bot`;
+    const giftLink = `https://giftkit-ten.vercel.app/g/${item.short_name}/${item.number}`;
+    const shareText = t('drawer.share_text', {
+      collection: item.collection_name,
+      number: item.number,
+      price: formatTon(item.price),
+      fair: formatTon(item.fair_value || item.collection_floor),
+    });
     openExternalLink(
       `https://t.me/share/url?url=${encodeURIComponent(giftLink)}&text=${encodeURIComponent(shareText)}`,
     );
@@ -238,11 +246,11 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
     item.visual_tag ||
     (visualScore !== null
       ? visualScore >= 8.2
-        ? 'Топ візуал'
+        ? t('drawer.vision_top')
         : visualScore >= 7.0
-          ? 'Стильний'
-          : 'Стандарт'
-      : 'Аналіз пікселів');
+          ? t('drawer.vision_stylish')
+          : t('drawer.vision_standard')
+      : 'AI Vision');
   const swatches = (
     liveSwatches.length > 0 ? liveSwatches : item.color_swatches || []
   )
@@ -376,10 +384,10 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
 
               <div className="flex flex-wrap items-center gap-1.5 mt-2">
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#E8F5FE] text-[#0077C8] border border-[#BAE3FC] text-[10.5px] font-bold tabular-nums">
-                  Ліквідність {item.liquidity_score}/100
+                  {t('drawer.liquidity', { score: item.liquidity_score })}
                 </span>
                 <span className="px-2 py-0.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] text-[10.5px] font-semibold tabular-nums">
-                  {item.sales_24h} прод/24г
+                  {t('drawer.sales_24h', { count: item.sales_24h })}
                 </span>
                 {item.craft_tier && (
                   <span className="px-2 py-0.5 rounded-lg bg-[#0B1120] text-white text-[10px] font-extrabold">
@@ -417,17 +425,17 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-xs font-extrabold text-[#0B1120] truncate">
-                    Власник та прямий офер
+                    {t('drawer.owner_title')}
                   </h3>
                   <p className="text-[10.5px] font-semibold text-[#64748B] truncate">
                     {ownerLoading ? (
-                      'Перевірка власника...'
+                      t('drawer.owner_checking')
                     ) : cleanOwnerUsername ? (
                       `@${cleanOwnerUsername}`
                     ) : resolvedOwnerAddress ? (
                       `TON: ${resolvedOwnerAddress.slice(0, 6)}...${resolvedOwnerAddress.slice(-4)}`
                     ) : (
-                      'Власник прихований або на маркеті'
+                      t('drawer.owner_hidden')
                     )}
                   </p>
                 </div>
@@ -443,13 +451,13 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
             {isOffchain && (
               <div className="grid grid-cols-2 gap-2 pt-1 tabular-nums">
                 <div className="rounded-xl p-2 bg-[#F8FAFC] border border-[#E2E8F0]">
-                  <p className="text-[9.5px] font-bold text-[#64748B]">Офер власнику (викуп)</p>
+                  <p className="text-[9.5px] font-bold text-[#64748B]">{t('drawer.offchain_buyout')}</p>
                   <p className="text-xs font-extrabold text-[#0077C8]">
                     ~{suggestedOffer} TON
                   </p>
                 </div>
                 <div className="rounded-xl p-2 bg-[#E8F5FE]/65 border border-[#BAE3FC]">
-                  <p className="text-[9.5px] font-bold text-[#64748B]">Очікуваний продаж</p>
+                  <p className="text-[9.5px] font-bold text-[#64748B]">{t('drawer.offchain_expected')}</p>
                   <p className="text-xs font-extrabold text-[#0B1120]">
                     ~{formatTon(item.fair_value || item.collection_floor)} TON
                   </p>
@@ -470,12 +478,12 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   className="flex-1 ton-btn-primary h-10 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">Написати власнику (@{cleanOwnerUsername})</span>
+                  <span className="truncate">{t('drawer.dm_owner', { username: cleanOwnerUsername })}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleCopyOfferTemplate}
-                  title="Копіювати текст оферу"
+                  title={t('drawer.copy_offer')}
                   className="h-10 px-3 rounded-xl bg-[#F4F7FB] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#334155] hover:text-[#0077C8] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer shrink-0 transition-colors"
                 >
                   {offerCopied ? (
@@ -495,12 +503,12 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   {offerCopied ? (
                     <>
                       <Check className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                      <span className="truncate">Скопійовано</span>
+                      <span className="truncate">{t('drawer.copied')}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                      <span className="truncate">Копіювати текст оферу</span>
+                      <span className="truncate">{t('drawer.copy_offer')}</span>
                     </>
                   )}
                 </button>
@@ -514,7 +522,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   className="h-9 px-2.5 rounded-xl bg-white hover:bg-[#F4F7FB] border border-[#E2E8F0] text-[#0B1120] text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">Відкрити в Telegram (t.me/nft)</span>
+                  <span className="truncate">{t('drawer.open_tg_nft')}</span>
                 </button>
               </div>
             )}
@@ -529,11 +537,11 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-xs font-extrabold text-[#0B1120] truncate">
-                    Візуальна оцінка (Очі GiftKit)
+                    {t('drawer.vision_title')}
                   </h3>
                   {visionProvider && (
                     <p className="text-[10px] font-semibold text-[#64748B]">
-                      Джерело: {visionProvider}
+                      {t('drawer.vision_source', { source: visionProvider })}
                     </p>
                   )}
                 </div>
@@ -552,7 +560,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
             {/* Score Bar */}
             <div className="space-y-1">
               <div className="flex items-baseline justify-between text-[11px] tabular-nums">
-                <span className="font-semibold text-[#64748B]">Індекс естетики та гармонії</span>
+                <span className="font-semibold text-[#64748B]">{t('drawer.vision_index')}</span>
                 <span className="font-extrabold text-[#0B1120]">
                   {visualScore !== null ? (
                     <>
@@ -562,7 +570,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                       <span className="text-[#64748B]"> / 10</span>
                     </>
                   ) : (
-                    <span className="text-[#64748B]">Не оцінено</span>
+                    <span className="text-[#64748B]">{t('drawer.vision_not_rated')}</span>
                   )}
                 </span>
               </div>
@@ -638,7 +646,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 {visionLoading ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0098EA] shrink-0" />
-                    <span className="truncate">Аналіз...</span>
+                    <span className="truncate">{t('drawer.vision_analyzing')}</span>
                   </>
                 ) : (
                   <>
@@ -658,7 +666,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   className="w-full h-9 px-2.5 rounded-xl bg-white hover:bg-[#E8F5FE] border border-[#BAE3FC] text-[#0B1120] hover:text-[#0077C8] text-[11px] font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">Двійники 1:1</span>
+                  <span className="truncate">{t('drawer.twins_btn')}</span>
                 </button>
               )}
             </div>
@@ -677,24 +685,24 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
           {/* 4-Metric Valuation Grid */}
           <div className="grid grid-cols-2 gap-2">
             <div className="ton-card rounded-2xl p-3">
-              <p className="text-[10.5px] font-semibold text-[#64748B]">Ціна зараз</p>
+              <p className="text-[10.5px] font-semibold text-[#64748B]">{t('drawer.price_now')}</p>
               <p className="text-[18px] font-extrabold text-[#0B1120] tabular-nums mt-0.5">
                 {formatTon(item.price)}{' '}
                 <span className="text-xs font-bold text-[#0098EA]">TON</span>
               </p>
               <p className="text-[10.5px] text-[#64748B] tabular-nums">
-                {formatUsd(item.price, tonUsd)} · комісія {item.fee_percent}%
+                {formatUsd(item.price, tonUsd)} · {t('drawer.fee_label', { fee: item.fee_percent })}
               </p>
             </div>
 
             <div className="ton-card rounded-2xl p-3">
-              <p className="text-[10.5px] font-semibold text-[#64748B]">Флор колекції</p>
+              <p className="text-[10.5px] font-semibold text-[#64748B]">{t('drawer.collection_floor')}</p>
               <p className="text-[18px] font-extrabold text-[#0B1120] tabular-nums mt-0.5">
                 {formatTon(item.collection_floor)}{' '}
                 <span className="text-xs font-bold text-[#0098EA]">TON</span>
               </p>
               <p className="text-[10.5px] text-[#334155] tabular-nums">
-                Дисконт:{' '}
+                {t('drawer.discount')}{' '}
                 <span
                   className={
                     item.discount_percent > 0
@@ -709,7 +717,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
 
             <div className="ton-card rounded-2xl p-3 border-[#BAE3FC] bg-gradient-to-br from-white to-[#F2F9FF]">
               <p className="text-[10.5px] font-semibold text-[#0077C8]">
-                Справедлива ціна (Fair Value)
+                {t('drawer.fair_value')}
               </p>
               <p className="text-[18px] font-extrabold text-[#0098EA] tabular-nums mt-0.5">
                 {formatTon(item.fair_value)}{' '}
@@ -728,7 +736,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
               }`}
             >
               <p className="text-[10.5px] font-semibold text-[#64748B]">
-                Чистий профіт (після 5%)
+                {t('drawer.net_profit')}
               </p>
               <p
                 className={`text-[18px] font-extrabold tabular-nums mt-0.5 ${
@@ -766,15 +774,16 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 <CalendarClock className="w-3.5 h-3.5 text-[#0098EA]" />
               </div>
               <p className="text-[11.5px] font-bold text-[#0B1120] tabular-nums leading-snug">
-                Середня ціна оренди:{' '}
+                {t('drawer.rent_avg')}{' '}
                 <span className="text-[#0077C8] font-extrabold">
-                  ~{item.rent_daily_ton.toFixed(2)} TON/день
+                  {t('drawer.rent_per_day', { price: item.rent_daily_ton.toFixed(2) })}
                 </span>{' '}
                 <span className="text-[#64748B] font-semibold">
-                  (окупність ~
-                  {item.rent_payback_days ??
-                    Math.max(1, Math.round(item.price / item.rent_daily_ton))}{' '}
-                  днів)
+                  {t('drawer.rent_payback', {
+                    days:
+                      item.rent_payback_days ??
+                      Math.max(1, Math.round(item.price / item.rent_daily_ton)),
+                  })}
                 </span>
               </p>
             </div>
@@ -786,18 +795,18 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-extrabold text-[#0B1120] inline-flex items-center gap-1.5">
                   <Clock className="w-3.5 h-3.5 text-[#0098EA]" />
-                  Оцінка швидкості перепродажу
+                  {t('drawer.resale_title')}
                 </h3>
-                <span className="text-[10px] font-bold text-[#64748B]">4 сценарії</span>
+                <span className="text-[10px] font-bold text-[#64748B]">{t('drawer.resale_scenarios')}</span>
               </div>
 
               <div className="overflow-hidden rounded-xl border border-[#E2E8F0]">
                 <table className="w-full text-left border-collapse tabular-nums">
                   <thead>
                     <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[10px] font-bold text-[#64748B]">
-                      <th className="py-2 px-2.5">Ціна продажу</th>
-                      <th className="py-2 px-2.5">Профіт (після комісій)</th>
-                      <th className="py-2 px-2.5 text-right">Орієнтовний час</th>
+                      <th className="py-2 px-2.5">{t('drawer.resale_sell_price')}</th>
+                      <th className="py-2 px-2.5">{t('drawer.resale_profit')}</th>
+                      <th className="py-2 px-2.5 text-right">{t('drawer.resale_time')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F1F5F9] bg-white text-[11px]">
@@ -848,16 +857,16 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
             <div className="flex items-center justify-between gap-2 mb-2">
               <span className="text-[11.5px] font-extrabold text-[#0B1120] inline-flex items-center gap-1.5">
                 <Calculator className="w-3.5 h-3.5 text-[#0098EA]" />
-                Калькулятор фліпу
+                {t('drawer.calc_title')}
               </span>
               <span className="text-[10px] font-semibold text-[#64748B] tabular-nums">
-                Комісія маркету {item.fee_percent}% (-{formatTon(calcFeeTon)} TON)
+                {t('drawer.calc_fee', { fee: item.fee_percent, amount: formatTon(calcFeeTon) })}
               </span>
             </div>
             <div className="flex items-center gap-2">
               <div className="flex-1">
                 <label className="block text-[10px] font-bold text-[#64748B] mb-0.5">
-                  Цільова ціна продажу (TON)
+                  {t('drawer.calc_target')}
                 </label>
                 <input
                   type="number"
@@ -869,7 +878,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 />
               </div>
               <div className="text-right shrink-0 rounded-xl px-3 py-1.5 bg-white border border-[#E2E8F0] tabular-nums">
-                <p className="text-[9.5px] font-bold text-[#64748B]">Чистий результат</p>
+                <p className="text-[9.5px] font-bold text-[#64748B]">{t('drawer.calc_result')}</p>
                 <p
                   className={`text-[13.5px] font-extrabold ${
                     calcNetProfit >= 0 ? 'text-[#0077C8]' : 'text-[#0B1120]'
@@ -923,7 +932,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
             <div className="flex items-center justify-between mb-2.5">
               <h3 className="text-xs font-extrabold text-[#0B1120] flex items-center gap-1.5">
                 <Layers className="w-3.5 h-3.5 text-[#0098EA]" />
-                Атрибути та флор кожного трейта
+                {t('drawer.traits_title')}
               </h3>
             </div>
             <div className="space-y-2">
@@ -934,7 +943,9 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 >
                   <div className="min-w-0">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                      {TRAIT_LABELS[attr.type] || attr.type}
+                      {t(`drawer.trait_${attr.type}`) !== `drawer.trait_${attr.type}`
+                        ? t(`drawer.trait_${attr.type}`)
+                        : TRAIT_LABELS[attr.type] || attr.type}
                     </span>
                     <p className="text-[12.5px] font-bold text-[#0B1120] truncate">
                       {attr.value}
@@ -945,7 +956,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                       {attr.rarity_percent.toFixed(1)}%
                     </span>
                     <p className="text-[11px] font-bold text-[#0B1120] mt-0.5">
-                      Флор: {formatTon(attr.trait_floor)} TON
+                      {t('drawer.trait_floor', { price: formatTon(attr.trait_floor) })}
                     </p>
                   </div>
                 </div>
@@ -957,11 +968,11 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
           <div className="ton-card rounded-2xl p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
               <h3 className="text-xs font-extrabold text-[#0B1120]">
-                Порівняння маркетів
+                {t('drawer.markets_compare')}
               </h3>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#E8F5FE] text-[#0077C8] border border-[#BAE3FC] text-[10.5px] font-bold">
                 <TrendingUp className="w-3 h-3" />
-                Краще продати: {bestSellMeta.label} (~{formatTon(item.best_sell_price)} TON)
+                {t('drawer.best_sell', { market: bestSellMeta.label, price: formatTon(item.best_sell_price) })}
               </span>
             </div>
 
@@ -1021,17 +1032,17 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
           <div className="ton-card rounded-2xl p-3.5">
             <div className="flex items-center justify-between gap-2 mb-2.5">
               <h3 className="text-xs font-extrabold text-[#0B1120]">
-                Історія останніх продажів
+                {t('drawer.recent_sales')}
               </h3>
               {salesList.length > 0 && (
                 <span className="text-[10px] font-bold text-[#64748B] tabular-nums">
-                  Останні {Math.min(salesList.length, 5)}
+                  {t('drawer.last_sales', { count: Math.min(salesList.length, 5) })}
                 </span>
               )}
             </div>
             {salesList.length === 0 ? (
               <p className="text-xs text-[#64748B] text-center py-3">
-                Немає нещодавніх угод
+                {t('drawer.no_sales')}
               </p>
             ) : (
               <div className="space-y-1.5">
@@ -1085,7 +1096,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   className="w-full ton-btn-primary h-11 rounded-xl font-bold text-[12.5px] flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <MessageCircle className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Написати власнику (@{cleanOwnerUsername})</span>
+                  <span className="truncate">{t('drawer.dm_owner', { username: cleanOwnerUsername })}</span>
                 </button>
               ) : (
                 <button
@@ -1096,12 +1107,12 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   {offerCopied ? (
                     <>
                       <Check className="w-4 h-4 shrink-0" />
-                      <span>Текст оферу скопійовано</span>
+                      <span>{t('drawer.offer_copied')}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-4 h-4 shrink-0" />
-                      <span>Копіювати текст оферу (~{suggestedOffer} TON)</span>
+                      <span>{t('drawer.copy_offer_price', { price: suggestedOffer })}</span>
                     </>
                   )}
                 </button>
@@ -1117,16 +1128,16 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   className="h-9 rounded-xl bg-[#F8FAFC] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">Профіль</span>
+                  <span className="truncate">{t('drawer.btn_profile')}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleShareGift}
-                  className="h-9 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
+                  className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#0B1120] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">Поділитись</span>
+                  <span className="truncate">{t('drawer.btn_share')}</span>
                 </button>
 
                 <button
@@ -1136,7 +1147,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[11px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
                 >
                   <Briefcase className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">У портфель</span>
+                  <span className="truncate">{t('drawer.btn_to_portfolio')}</span>
                 </button>
               </div>
             </>
@@ -1152,8 +1163,8 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   <ShoppingCart className="w-4 h-4" />
                   <span>
                     {busyAction === 'buy'
-                      ? 'Виконання...'
-                      : `Купити (${dryRun ? 'DRY' : 'LIVE'})`}
+                      ? t('drawer.btn_executing')
+                      : t('drawer.btn_buy', { mode: dryRun ? 'DRY' : 'LIVE' })}
                   </span>
                 </button>
 
@@ -1164,7 +1175,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   className="ton-btn-primary h-11 rounded-xl font-bold text-[12.5px] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <Zap className="w-4 h-4" />
-                  <span>{busyAction === 'offer' ? 'Надсилаємо...' : 'Поставити офер'}</span>
+                  <span>{busyAction === 'offer' ? t('drawer.btn_sending') : t('drawer.btn_make_offer')}</span>
                 </button>
               </div>
 
@@ -1178,7 +1189,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[10.5px] flex items-center justify-center gap-1 cursor-pointer px-1"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">Профіль</span>
+                  <span className="truncate">{t('drawer.btn_profile')}</span>
                 </button>
 
                 <button
@@ -1191,16 +1202,16 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   className="h-9 rounded-xl bg-[#F8FAFC] hover:bg-[#E8F5FE] border border-[#E2E8F0] text-[#0B1120] font-bold text-[10.5px] flex items-center justify-center gap-1 cursor-pointer px-1"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">Маркет</span>
+                  <span className="truncate">{t('drawer.btn_market')}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleShareGift}
-                  className="h-9 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] font-bold text-[10.5px] flex items-center justify-center gap-1 cursor-pointer px-1"
+                  className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#0B1120] font-bold text-[10.5px] flex items-center justify-center gap-1 cursor-pointer px-1"
                 >
                   <Share2 className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">Поділитись</span>
+                  <span className="truncate">{t('drawer.btn_share')}</span>
                 </button>
 
                 <button
@@ -1210,7 +1221,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   className="h-9 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] font-bold text-[10.5px] flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60 px-1"
                 >
                   <Briefcase className="w-3.5 h-3.5 text-[#0098EA] shrink-0" />
-                  <span className="truncate">Портфель</span>
+                  <span className="truncate">{t('drawer.btn_portfolio')}</span>
                 </button>
               </div>
             </>

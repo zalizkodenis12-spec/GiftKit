@@ -28,6 +28,7 @@ import {
 } from '../api/client';
 import type { AppSettings, OverviewResponse, UserProfile } from '../types/api';
 import { formatTon, getMarketMeta, haptic, openExternalLink } from '../utils/format';
+import { useI18n, type Lang } from '../i18n';
 
 interface MarketsPageProps {
   overview: OverviewResponse | null;
@@ -154,6 +155,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
   onSettingsSaved,
   onNotify,
 }) => {
+  const { lang, setLang, t } = useI18n();
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -411,44 +413,76 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
 
   return (
     <div className="space-y-4 pb-6">
-      {/* Minimalist "Мій профіль" Block */}
-      <div className="space-y-1.5">
+      {/* Minimalist "Мій профіль" Block + Language Switcher */}
+      <div className="space-y-2">
         <h2 className="font-display text-[14px] font-extrabold text-[#0B1120] px-1">
-          Мій профіль
+          {t('markets.profile_title')}
         </h2>
-        <section className="ton-card rounded-2xl p-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3.5 min-w-0">
-            {userProfile?.photo_url && !avatarErr ? (
-              <img
-                src={userProfile.photo_url}
-                alt={displayFullName}
-                onError={() => setAvatarErr(true)}
-                className="w-14 h-14 rounded-full object-cover border border-[#E2E8F0] shrink-0"
-              />
-            ) : (
-              <div className="w-14 h-14 rounded-full bg-[#0098EA] text-white font-display font-extrabold text-lg flex items-center justify-center border border-[#E2E8F0] shrink-0">
-                {initials}
-              </div>
-            )}
+        <section className="ton-card rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5 min-w-0">
+              {userProfile?.photo_url && !avatarErr ? (
+                <img
+                  src={userProfile.photo_url}
+                  alt={displayFullName}
+                  onError={() => setAvatarErr(true)}
+                  className="w-14 h-14 rounded-full object-cover border border-[#E2E8F0] shrink-0"
+                />
+              ) : (
+                <div className="w-14 h-14 rounded-full bg-[#0098EA] text-white font-display font-extrabold text-lg flex items-center justify-center border border-[#E2E8F0] shrink-0">
+                  {initials}
+                </div>
+              )}
 
-            <div className="min-w-0">
-              <p className="text-[17px] font-extrabold text-[#0B1120] leading-tight truncate">
-                {displayFullName}
-              </p>
-              <p className="text-[13.5px] font-semibold text-[#0B1120] mt-0.5 truncate">
-                {displayUsername}
-              </p>
+              <div className="min-w-0">
+                <p className="text-[17px] font-extrabold text-[#0B1120] leading-tight truncate">
+                  {displayFullName}
+                </p>
+                <p className="text-[13.5px] font-semibold text-[#0B1120] mt-0.5 truncate">
+                  {displayUsername}
+                </p>
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={openProfileSheet}
+              title={t('markets.edit_profile')}
+              className="w-10 h-10 rounded-xl bg-[#F4F7FB] hover:bg-[#E8F5FE] border border-[#E2E8F0] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            >
+              <Pencil className="w-4 h-4 text-[#0B1120]" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={openProfileSheet}
-            title="Редагувати профіль"
-            className="w-10 h-10 rounded-xl bg-[#F4F7FB] hover:bg-[#E8F5FE] border border-[#E2E8F0] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-          >
-            <Pencil className="w-4 h-4 text-[#0B1120]" />
-          </button>
+          {/* Sleek Oval Full-Width 3-Way Language Switcher (Ua | Ru | En) */}
+          <div className="w-full rounded-full p-1 bg-white border border-[#BAE3FC] grid grid-cols-3 gap-1.5">
+            {(
+              [
+                ['ua', 'Ua'],
+                ['ru', 'Ru'],
+                ['en', 'En'],
+              ] as [Lang, string][]
+            ).map(([code, label]) => {
+              const selected = lang === code;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => {
+                    haptic('light');
+                    setLang(code);
+                  }}
+                  className={
+                    selected
+                      ? 'rounded-full bg-[#0098EA] text-white font-extrabold text-xs h-8 transition-colors cursor-pointer'
+                      : 'rounded-full bg-white text-[#0098EA] border border-[#0098EA] font-extrabold text-xs h-8 hover:bg-[#E8F5FE] transition-colors cursor-pointer'
+                  }
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </section>
       </div>
 
@@ -463,7 +497,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
             {/* Header */}
             <div className="flex items-center justify-between">
               <h3 className="font-display text-[16px] font-extrabold text-[#0B1120]">
-                Мій профіль
+                {t('markets.profile_title')}
               </h3>
               <button
                 type="button"
@@ -507,7 +541,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 onClick={() => fileInputRef.current?.click()}
                 className="text-[11.5px] font-semibold text-[#0098EA] cursor-pointer"
               >
-                Натисніть на фото, щоб змінити
+                {t('markets.change_photo')}
               </p>
             </div>
 
@@ -517,7 +551,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 type="text"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
-                placeholder="Ваше ім'я"
+                placeholder={t('markets.name_placeholder')}
                 className="w-full h-11 px-3.5 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] text-[14px] font-bold text-[#0B1120] placeholder:text-[#64748B] focus:outline-none focus:border-[#0098EA]"
               />
             </div>
@@ -528,7 +562,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 type="text"
                 value={editUsername}
                 onChange={(e) => setEditUsername(e.target.value)}
-                placeholder="Юзернейм"
+                placeholder={t('markets.username_placeholder')}
                 className="w-full h-11 px-3.5 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] text-[14px] font-semibold text-[#0B1120] placeholder:text-[#64748B] focus:outline-none focus:border-[#0098EA]"
               />
             </div>
@@ -539,7 +573,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
               disabled={savingProfile}
               className="w-full h-11 rounded-full ton-btn-primary text-white text-sm font-extrabold cursor-pointer disabled:opacity-60"
             >
-              {savingProfile ? 'Збереження...' : 'Зберегти'}
+              {savingProfile ? t('markets.saving') : t('markets.save')}
             </button>
           </form>
         </div>
@@ -557,10 +591,10 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 </div>
                 <div>
                   <h2 className="font-display text-[14px] font-extrabold text-[#0B1120]">
-                    TON Connect Гаманець
+                    {t('markets.wallet_title')}
                   </h2>
                   <p className="text-[10.5px] text-[#64748B]">
-                    Для автопокупок, оферів та перевірки балансу
+                    {t('markets.wallet_subtitle')}
                   </p>
                 </div>
               </div>
@@ -571,7 +605,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                     : 'bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0]'
                 }`}
               >
-                {isConnected ? 'Підключено' : 'Не підключено'}
+                {isConnected ? t('markets.connected') : t('markets.not_connected')}
               </span>
             </div>
 
@@ -580,7 +614,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 type="text"
                 value={settings.wallet_address}
                 onChange={(e) => setSettings({ ...settings, wallet_address: e.target.value })}
-                placeholder="Вставте TON-адресу (UQ... / EQ...)"
+                placeholder={t('markets.wallet_placeholder')}
                 className="w-full h-10 px-3 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] font-mono text-[11.5px] text-[#0B1120] focus:outline-none focus:border-[#0098EA]"
               />
 
@@ -588,7 +622,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC]">
                   <div className="tabular-nums">
                     <span className="text-[10.5px] text-[#0077C8] font-semibold">
-                      Доступний баланс
+                      {t('markets.available_balance')}
                     </span>
                     <p className="text-sm font-extrabold text-[#0B1120]">
                       {formatTon(settings.wallet_balance_ton ?? 248.6)} TON
@@ -599,7 +633,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                     onClick={disconnectWallet}
                     className="px-3 py-1.5 rounded-xl bg-white text-[#DC2626] border border-[#FECACA] text-[11px] font-bold cursor-pointer"
                   >
-                    Відключити
+                    {t('markets.disconnect')}
                   </button>
                 </div>
               ) : (
@@ -609,7 +643,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                   className="w-full h-9 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] text-[#0077C8] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors border border-[#BAE3FC]"
                 >
                   <Wallet className="w-3.5 h-3.5" />
-                  <span>Підключити демо-гаманець Tonkeeper</span>
+                  <span>{t('markets.connect_demo')}</span>
                 </button>
               )}
             </div>
@@ -620,10 +654,10 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
             <div className="flex items-center justify-between">
               <h2 className="font-display text-[14px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
                 <Globe className="w-4 h-4 text-[#0098EA]" />
-                Статус Маркетів (5)
+                {t('markets.status_title')}
               </h2>
               <span className="text-[10.5px] font-semibold text-[#64748B]">
-                Натисніть для ключів
+                {t('markets.tap_for_keys')}
               </span>
             </div>
 
@@ -649,7 +683,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                           <div className="flex items-center gap-1.5">
                             <span className="text-xs font-extrabold text-[#0B1120]">{m.name}</span>
                             <span className="text-[10px] text-[#64748B] font-semibold">
-                              Комісія {m.fee}
+                              {t('markets.fee')} {m.fee}
                             </span>
                           </div>
                           <p className="text-[10.5px] text-[#64748B] truncate">{m.desc}</p>
@@ -718,12 +752,15 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 </div>
                 <div className="min-w-0">
                   <h2 className="font-display text-[14px] font-extrabold text-[#0B1120] truncate">
-                    Ловець помилок (нижче флора)
+                    {t('markets.mistake_title')}
                   </h2>
                   <p className="text-[10.5px] text-[#64748B] truncate">
                     {settings.mistake_sniper_enabled !== false
-                      ? `Активні діапазони: ${activeMistakeRanges.length}/${MISTAKE_TON_BANDS.length}`
-                      : 'Вимкнено'}
+                      ? t('markets.mistake_active', {
+                          active: activeMistakeRanges.length,
+                          total: MISTAKE_TON_BANDS.length,
+                        })
+                      : t('markets.disabled')}
                   </p>
                 </div>
                 {mistakeMenuOpen ? (
@@ -758,7 +795,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
             {mistakeMenuOpen && (
               <div className="pt-2 border-t border-[#E2E8F0] space-y-2.5">
                 <p className="text-[11px] font-medium text-[#334155] leading-snug">
-                  Постійний моніторинг усього ринку на помилкові лістинги значно нижче флора з миттєвою відправкою в Telegram. Оберіть діапазони TON:
+                  {t('markets.mistake_desc')}
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                   {MISTAKE_TON_BANDS.map((band) => {
@@ -788,7 +825,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-[14px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
                 <Eye className="w-4 h-4 text-[#0098EA]" />
-                AI Vision (Оцінка естетики)
+                {t('markets.vision_title')}
               </h2>
               <span
                 className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border ${
@@ -797,15 +834,14 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                     : 'bg-[#E8F5FE] text-[#0077C8] border-[#BAE3FC]'
                 }`}
               >
-                {hasVisionKey ? 'LLM + CV' : 'Базовий CV'}
+                {hasVisionKey ? 'LLM + CV' : t('markets.vision_basic')}
               </span>
             </div>
 
             <div className="rounded-xl p-2.5 bg-[#E8F5FE] border border-[#BAE3FC] flex items-start gap-2">
               <Sparkles className="w-3.5 h-3.5 text-[#0098EA] shrink-0 mt-0.5" />
               <p className="text-[11px] font-medium text-[#0B1120] leading-snug">
-                Базовий аналіз пікселів, монохрому та номерів працює безкоштовно без ключів. Ключ
-                Gemini/OpenAI потрібен лише для глибокої LLM-оцінки.
+                {t('markets.vision_desc')}
               </p>
             </div>
 
@@ -842,7 +878,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
             <div className="flex items-center justify-between">
               <h2 className="font-display text-[14px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
                 <Bot className="w-4 h-4 text-[#0098EA]" />
-                Telegram Бот та Алерти
+                {t('markets.tg_bot_title')}
               </h2>
               <span
                 className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold border ${
@@ -851,7 +887,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                     : 'bg-[#F8FAFC] text-[#334155] border-[#CBD5E1]'
                 }`}
               >
-                {overview?.bot_connected || settings.bot_connected ? 'Активний' : 'Очікує токен'}
+                {overview?.bot_connected || settings.bot_connected ? t('markets.tg_active') : t('markets.tg_waiting')}
               </span>
             </div>
 
@@ -899,7 +935,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 className="w-full h-9 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>{testingTg ? 'Перевіряємо...' : 'Перевірити зв’язок з ТГ'}</span>
+                <span>{testingTg ? t('markets.tg_testing') : t('markets.tg_test')}</span>
               </button>
             </div>
           </section>
@@ -912,7 +948,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
               ) : (
                 <ShieldAlert className="w-4 h-4 text-[#0077C8]" />
               )}
-              Ризик-менеджмент
+              {t('markets.risk_title')}
             </h2>
 
             {/* Prominent DRY RUN Toggle */}
@@ -925,12 +961,12 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
             >
               <div>
                 <p className="text-xs font-extrabold text-[#0B1120]">
-                  DRY RUN (Безпечний режим)
+                  {t('markets.dry_run_title')}
                 </p>
                 <p className="text-[10.5px] text-[#334155] mt-0.5">
                   {settings.dry_run
-                    ? 'Усі покупки та авто-андеркати симулюються без витрат TON'
-                    : 'УВАГА: Реальні угоди будуть виконуватися автоматично!'}
+                    ? t('markets.dry_run_on')
+                    : t('markets.dry_run_off')}
                 </p>
               </div>
               <button
@@ -955,7 +991,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
             <div className="grid grid-cols-3 gap-2 text-xs">
               <div>
                 <label className="block text-[10.5px] font-bold text-[#334155] mb-1">
-                  Денний ліміт (TON)
+                  {t('markets.daily_limit')}
                 </label>
                 <input
                   type="number"
@@ -968,7 +1004,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
               </div>
               <div>
                 <label className="block text-[10.5px] font-bold text-[#334155] mb-1">
-                  Макс. 1 покупка
+                  {t('markets.max_buy')}
                 </label>
                 <input
                   type="number"
@@ -981,7 +1017,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
               </div>
               <div>
                 <label className="block text-[10.5px] font-bold text-[#334155] mb-1">
-                  Стоп-лос (%)
+                  {t('markets.stop_loss')}
                 </label>
                 <input
                   type="number"
@@ -1001,31 +1037,32 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
               className="w-full ton-btn-primary h-11 rounded-xl font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               <Save className="w-4 h-4" />
-              <span>{saving ? 'Збереження...' : 'Зберегти налаштування'}</span>
+              <span>{saving ? t('markets.saving') : t('markets.save_settings')}</span>
             </button>
           </section>
         </div>
       </div>
 
-      {/* Personal Referral Block (Bottom of Profile / Settings) */}
-      <section className="ton-card rounded-2xl p-4 space-y-3 border-[#BAE3FC]">
-        <div className="flex items-start justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
-              <Users className="w-4 h-4 text-[#0098EA]" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-display text-sm font-extrabold text-[#0B1120]">
-                Запроси друга — миттєве оновлення на 24г
-              </h3>
-              <p className="text-[11px] font-medium text-[#64748B]">
-                Кожен друг, який зайде за твоїм посиланням, відкриває +24г ручного оновлення цін без очікування
-              </p>
-            </div>
+      {/* Redesigned Personal Referral Block (Bottom of Profile / Settings) */}
+      <section className="ton-card rounded-2xl p-4 space-y-2.5 border-[#BAE3FC]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
+            <Users className="w-4 h-4 text-[#0098EA]" />
           </div>
+          <h3 className="font-display text-[13px] font-extrabold text-[#0B1120] truncate">
+            {t('markets.ref_title')}
+          </h3>
+        </div>
 
-          <span className="px-2.5 py-1 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] text-[10.5px] font-extrabold text-[#0077C8] tabular-nums shrink-0">
-            Запрошено: {refInfo?.invited_count ?? 0}
+        <div className="w-full py-2 px-3 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-between text-xs font-extrabold text-[#0077C8] tabular-nums">
+          <span>{t('markets.ref_invited_label')}</span>
+          <span className="flex items-center gap-2">
+            <span>{refInfo?.invited_count ?? 0}</span>
+            {refInfo?.instant_refresh_active && refInfo.remaining_seconds > 0 && (
+              <span className="px-2 py-0.5 rounded-lg bg-[#0098EA] text-white text-[10px] font-extrabold">
+                +{t('markets.ref_boost_active', { hours: Math.max(1, Math.ceil(refInfo.remaining_seconds / 3600)) })}
+              </span>
+            )}
           </span>
         </div>
 
@@ -1036,11 +1073,6 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 ? `https://t.me/GiftKit_bot?start=ref_${userProfile.tg_user_id}`
                 : 'https://t.me/GiftKit_bot')}
           </code>
-          {refInfo?.instant_refresh_active && refInfo.remaining_seconds > 0 && (
-            <span className="shrink-0 px-2 py-0.5 rounded-lg bg-[#0098EA] text-white text-[10px] font-extrabold tabular-nums">
-              Активно {Math.max(1, Math.ceil(refInfo.remaining_seconds / 3600))}г
-            </span>
-          )}
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -1056,16 +1088,16 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
               try {
                 await navigator.clipboard.writeText(link);
                 setRefCopied(true);
-                onNotify('Посилання скопійовано', 'Надішліть його другу в Telegram', 'success');
+                onNotify(t('markets.ref_copied'), link, 'success');
                 window.setTimeout(() => setRefCopied(false), 2400);
               } catch {
-                onNotify('Не вдалося скопіювати', link, 'warning');
+                onNotify('Error', link, 'warning');
               }
             }}
             className="h-10 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             {refCopied ? <Check className="w-4 h-4 text-[#0098EA]" /> : <Copy className="w-4 h-4 text-[#0098EA]" />}
-            <span>{refCopied ? 'Скопійовано' : 'Копіювати'}</span>
+            <span>{refCopied ? t('markets.ref_copied') : t('markets.ref_copy')}</span>
           </button>
 
           <button
@@ -1077,7 +1109,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 (userProfile?.tg_user_id
                   ? `https://t.me/GiftKit_bot?start=ref_${userProfile.tg_user_id}`
                   : 'https://t.me/GiftKit_bot');
-              const shareTxt = 'заціни безкоштовний чекер Telegram Gifts — показує реальні флори, монохроми і двійників 1 в 1';
+              const shareTxt = t('markets.ref_share_text');
               openExternalLink(
                 `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareTxt)}`,
               );
@@ -1085,7 +1117,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
             className="h-10 rounded-xl ton-btn-primary text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Share2 className="w-4 h-4" />
-            <span>Поділитись</span>
+            <span>{t('markets.ref_share')}</span>
           </button>
         </div>
       </section>

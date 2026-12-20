@@ -441,6 +441,7 @@ export const api = {
     collection?: string;
     market?: string;
     listing_mode?: 'onchain' | 'offchain';
+    offchain_category?: string;
     search?: string;
     model?: string;
     backdrop?: string;
@@ -494,6 +495,15 @@ export const api = {
       instant_refresh_until: number;
       remaining_seconds: number;
     }>('/referrals/me'),
+
+  getUserLanguage: () =>
+    request<{ ok?: boolean; language?: string; lang?: string }>('/user/language'),
+
+  setUserLanguage: (language: 'ua' | 'ru' | 'en') =>
+    request<{ ok?: boolean; language?: string; lang?: string }>('/user/language', {
+      method: 'POST',
+      body: JSON.stringify({ language, lang: language }),
+    }),
 
   getCollectionActivity: (shortName: string, timeframe = '7d', markets?: string) =>
     request<import('../types/api').CollectionActivityResponse>(

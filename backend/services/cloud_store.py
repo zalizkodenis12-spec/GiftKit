@@ -162,6 +162,36 @@ class CloudStore:
     _mem_ref_claimed: set[str] = set()
     _mem_ref_counts: dict[str, int] = {}
     _mem_ref_boost_until: dict[str, float] = {}
+    _mem_user_lang: dict[str, str] = {}
+
+    VALID_LANGUAGES: set[str] = {"ua", "ru", "en"}
+
+    async def save_user_language(self, user_id: str, lang: str) -> str:
+        """Persist user's UI & Telegram notification language ('ua' | 'ru' | 'en')."""
+        clean_lang = str(lang or "ua").strip().lower()
+        if clean_lang not in self.VALID_LANGUAGES:
+            clean_lang = "ua"
+        uid = str(user_id or "").strip()
+        if not uid:
+            return clean_lang
+        self._mem_user_lang[uid] = clean_lang
+        if self.is_configured:
+            await self._command("SET", f"giftkit:user:lang:{uid}", clean_lang)
+        return clean_lang
+
+    async def get_user_language(self, user_id: str) -> str:
+        """Return user's saved language ('ua' | 'ru' | 'en'), defaulting to 'ua'."""
+        uid = str(user_id or "").strip()
+        if not uid:
+            return "ua"
+        if self.is_configured:
+            raw = await self._command("GET", f"giftkit:user:lang:{uid}")
+            if isinstance(raw, str):
+                clean = raw.strip().lower()
+                if clean in self.VALID_LANGUAGES:
+                    self._mem_user_lang[uid] = clean
+                    return clean
+        return self._mem_user_lang.get(uid, "ua")
 
     async def record_user_referral(self, referrer_id: str, new_user_id: str) -> bool:
         """Credit referrer with +1 invite and +24h instant refresh boost (once per unique new user)."""
