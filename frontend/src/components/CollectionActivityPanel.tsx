@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Activity, Check } from 'lucide-react';
 import type { CollectionActivityResponse } from '../types/api';
 import { formatPercent, formatTon, getMarketMeta, haptic } from '../utils/format';
+import { useI18n } from '../i18n';
 
 interface CollectionActivityPanelProps {
   data: CollectionActivityResponse | null;
@@ -20,6 +21,9 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
   selectedMarkets,
   onInspectGift,
 }) => {
+  const { lang } = useI18n();
+  const L = (ua: string, ru: string, en: string) => (lang === 'en' ? en : lang === 'ru' ? ru : ua);
+  const numLocale = lang === 'en' ? 'en-US' : lang === 'ru' ? 'ru-RU' : 'uk-UA';
   const [chartMode, setChartMode] = useState<'sales' | 'floor'>('sales');
   const [showSalesFeed, setShowSalesFeed] = useState(true);
   const [showListingsFeed, setShowListingsFeed] = useState(false);
@@ -147,69 +151,69 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <div className="ton-card rounded-2xl p-3.5 grid grid-cols-3 gap-2.5 tabular-nums">
           <div>
-            <p className="text-[15px] font-extrabold text-[#0B1120]">{col.supply.toLocaleString('uk-UA')}</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">випущено</p>
+            <p className="text-[15px] font-extrabold text-[#0B1120]">{col.supply.toLocaleString(numLocale)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('випущено', 'выпущено', 'minted')}</p>
           </div>
           <div>
-            <p className="text-[15px] font-extrabold text-[#0098EA]">{col.crafted.toLocaleString('uk-UA')}</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">скрафчено</p>
+            <p className="text-[15px] font-extrabold text-[#0098EA]">{col.crafted.toLocaleString(numLocale)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('скрафчено', 'скрафчено', 'crafted')}</p>
           </div>
           <div>
-            <p className="text-[15px] font-extrabold text-[#0B1120]">{col.upgraded.toLocaleString('uk-UA')}</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">покращено</p>
+            <p className="text-[15px] font-extrabold text-[#0B1120]">{col.upgraded.toLocaleString(numLocale)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('покращено', 'улучшено', 'upgraded')}</p>
           </div>
           <div>
-            <p className="text-[15px] font-extrabold text-[#0B1120]">{col.alive.toLocaleString('uk-UA')}</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">актуально</p>
+            <p className="text-[15px] font-extrabold text-[#0B1120]">{col.alive.toLocaleString(numLocale)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('актуально', 'актуально', 'active')}</p>
           </div>
           <div>
-            <p className="text-[15px] font-extrabold text-[#334155]">{col.burned.toLocaleString('uk-UA')}</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">спалено</p>
+            <p className="text-[15px] font-extrabold text-[#334155]">{col.burned.toLocaleString(numLocale)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('спалено', 'сожжено', 'burned')}</p>
           </div>
           <div>
-            <p className="text-[15px] font-extrabold text-[#64748B]">{col.not_upgraded.toLocaleString('uk-UA')}</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">не покращено</p>
+            <p className="text-[15px] font-extrabold text-[#64748B]">{col.not_upgraded.toLocaleString(numLocale)}</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('не покращено', 'не улучшено', 'not upgraded')}</p>
           </div>
         </div>
 
         <div className="ton-card rounded-2xl p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
           <div>
             <p className="text-[15px] font-extrabold text-[#0098EA]">{formatTon(col.floor)} TON</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">флор</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('флор', 'флор', 'floor')}</p>
           </div>
           <div>
             <p className="text-[15px] font-extrabold text-[#0077C8]">{formatPercent(col.floor_change_24h)}</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">1Д флор %</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('1Д флор %', '1Д флор %', '1D floor %')}</p>
           </div>
           <div>
             <p className="text-[15px] font-extrabold text-[#0B1120]">{formatTon(col.volume_24h, 0)} TON</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">об&apos;єм за добу</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L("об'єм за добу", 'объём за сутки', '24h volume')}</p>
           </div>
           <div>
             <p className="text-[15px] font-extrabold text-[#0B1120]">
-              {col.listed.toLocaleString('uk-UA')}{' '}
+              {col.listed.toLocaleString(numLocale)}{' '}
               <span className="text-[10px] text-[#64748B]">({col.listed_percent}%)</span>
             </p>
-            <p className="text-[10px] font-semibold text-[#64748B]">на продажі</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('на продажі', 'в продаже', 'on sale')}</p>
           </div>
           <div>
             <p className="text-[14px] font-extrabold text-[#0B1120]">{formatTon(col.best_offer)} TON</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">кращий офер</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('кращий офер', 'лучший оффер', 'best offer')}</p>
           </div>
           <div>
             <p className="text-[14px] font-extrabold text-[#0B1120]">{col.sales_24h}</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">продажів 24г</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('продажів 24г', 'продаж 24ч', '24h sales')}</p>
           </div>
           <div>
             <p className="text-[14px] font-extrabold text-[#0B1120]">{formatTon(col.volume_7d, 0)} TON</p>
-            <p className="text-[10px] font-semibold text-[#64748B]">об&apos;єм за 7д</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L("об'єм за 7д", 'объём за 7д', '7d volume')}</p>
           </div>
           <div>
             <p className="text-[14px] font-extrabold text-[#0B1120]">
-              {col.owners.toLocaleString('uk-UA')}{' '}
+              {col.owners.toLocaleString(numLocale)}{' '}
               <span className="text-[10px] text-[#64748B]">({col.owners_percent}%)</span>
             </p>
-            <p className="text-[10px] font-semibold text-[#64748B]">власників</p>
+            <p className="text-[10px] font-semibold text-[#64748B]">{L('власників', 'владельцев', 'owners')}</p>
           </div>
         </div>
       </div>
@@ -222,8 +226,8 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
             <div className="inline-flex bg-[#F4F7FB] p-0.5 rounded-xl border border-[#E2E8F0]">
               {(
                 [
-                  ['sales', 'Продажі'],
-                  ['floor', 'Флор'],
+                  ['sales', L('Продажі', 'Продажи', 'Sales')],
+                  ['floor', L('Флор', 'Флор', 'Floor')],
                 ] as const
               ).map(([m, lbl]) => (
                 <button
@@ -247,9 +251,9 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
             <div className="inline-flex bg-[#F4F7FB] p-0.5 rounded-xl border border-[#E2E8F0]">
               {(
                 [
-                  ['24h', '24г'],
-                  ['7d', '7 днів'],
-                  ['30d', '30 днів'],
+                  ['24h', L('24г', '24ч', '24h')],
+                  ['7d', L('7 днів', '7 дней', '7d')],
+                  ['30d', L('30 днів', '30 дней', '30d')],
                 ] as const
               ).map(([tf, lbl]) => (
                 <button
@@ -283,19 +287,21 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
             ) : activeFloorPt ? (
               <>
                 <span className="truncate font-extrabold text-[#0077C8]">
-                  Флор періоду · {col.name}
+                  {L('Флор періоду', 'Флор периода', 'Period floor')} · {col.name}
                 </span>
                 <span className="shrink-0 font-extrabold text-[#0098EA]">
-                  {formatTon(activeFloorPt.price)} TON ({activeFloorPt.count} угод)
+                  {formatTon(activeFloorPt.price)} TON ({activeFloorPt.count} {L('угод', 'сделок', 'deals')})
                 </span>
               </>
             ) : (
               <>
                 <span className="font-semibold text-[#64748B] truncate">
-                  {chartMode === 'sales' ? 'Наведіть на точку, щоб побачити продажу' : 'Динаміка флора колекції'}
+                  {chartMode === 'sales'
+                    ? L('Наведіть на точку, щоб побачити продажу', 'Наведите на точку, чтобы увидеть продажу', 'Hover a dot to inspect a sale')
+                    : L('Динаміка флора колекції', 'Динамика флора коллекции', 'Collection floor trend')}
                 </span>
                 <span className="shrink-0 font-semibold text-[#64748B]">
-                  <strong className="text-[#0B1120]">{data.period_sales_count}</strong> угод ·{' '}
+                  <strong className="text-[#0B1120]">{data.period_sales_count}</strong> {L('угод', 'сделок', 'deals')} ·{' '}
                   <strong className="text-[#0098EA]">{formatTon(data.period_volume_ton, 0)} TON</strong>
                 </span>
               </>
@@ -408,7 +414,11 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
             </svg>
           ) : (
             <div className="h-44 flex items-center justify-center text-xs text-[#64748B]">
-              Немає продажів для обраного маркету за цей період
+              {L(
+                'Немає продажів для обраного маркету за цей період',
+                'Нет продаж для выбранного маркета за этот период',
+                'No sales for the selected market in this period',
+              )}
             </div>
           )}
         </section>
@@ -418,7 +428,7 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display text-[13.5px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
               <Activity className="w-4 h-4 text-[#0098EA]" />
-              Активність
+              {L('Активність', 'Активность', 'Activity')}
             </h3>
 
             <div className="flex items-center gap-2">
@@ -432,7 +442,7 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
                 }`}
               >
                 {showSalesFeed && <Check className="w-3 h-3" />}
-                <span>Продажі</span>
+                <span>{L('Продажі', 'Продажи', 'Sales')}</span>
               </button>
               <button
                 type="button"
@@ -444,7 +454,7 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
                 }`}
               >
                 {showListingsFeed && <Check className="w-3 h-3" />}
-                <span>Лістинги</span>
+                <span>{L('Лістинги', 'Листинги', 'Listings')}</span>
               </button>
             </div>
           </div>
@@ -452,7 +462,11 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
           <div className="max-h-60 overflow-y-auto space-y-1.5 pr-0.5">
             {feedRows.length === 0 ? (
               <p className="text-xs text-[#64748B] text-center py-6">
-                Увімкніть «Продажі» або «Лістинги», щоб бачити події
+                {L(
+                  'Увімкніть «Продажі» або «Лістинги», щоб бачити події',
+                  'Включите «Продажи» или «Листинги», чтобы видеть события',
+                  'Enable "Sales" or "Listings" to see activity',
+                )}
               </p>
             ) : (
               feedRows.map((row, idx) => {
@@ -476,8 +490,10 @@ export const CollectionActivityPanel: React.FC<CollectionActivityPanelProps> = (
                           #{row.n} {row.model || col.name}
                         </p>
                         <p className="text-[10px] text-[#64748B] truncate">
-                          {row.kind === 'sale' ? 'Продаж' : 'Лістинг'} ·{' '}
-                          <span className="font-bold text-[#0077C8]">{mMeta.label}</span>
+                          {row.kind === 'sale'
+                            ? L('Продаж', 'Продажа', 'Sale')
+                            : L('Лістинг', 'Листинг', 'Listing')}{' '}
+                          · <span className="font-bold text-[#0077C8]">{mMeta.label}</span>
                         </p>
                       </div>
                     </div>

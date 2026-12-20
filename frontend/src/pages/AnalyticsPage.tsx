@@ -66,7 +66,9 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
   onSelectListing,
   onNotify,
 }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const L = (ua: string, ru: string, en: string) => (lang === 'en' ? en : lang === 'ru' ? ru : ua);
+  const pcsLabel = L('шт', 'шт', 'pcs');
   const xrayInputRef = useRef<HTMLInputElement | null>(null);
 
   // X-Ray
@@ -232,7 +234,11 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
   const handleRunXRay = async (queryOverride?: string) => {
     const q = (queryOverride ?? xrayQuery).trim();
     if (!q) {
-      onNotify('Введіть назву або посилання NFT', 'Наприклад: Eternal Rose #18718', 'warning');
+      onNotify(
+        L('Введіть назву або посилання NFT', 'Введите название или ссылку NFT', 'Enter an NFT name or link'),
+        L('Наприклад: Eternal Rose #18718', 'Например: Eternal Rose #18718', 'Example: Eternal Rose #18718'),
+        'warning',
+      );
       return;
     }
     haptic('medium');
@@ -249,8 +255,8 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
       onXRayResult(res);
     } catch (err) {
       onNotify(
-        'X-Ray не знайшов цей подарунок',
-        err instanceof Error ? err.message : 'Спробуйте інший запит',
+        L('X-Ray не знайшов цей подарунок', 'X-Ray не нашёл этот подарок', 'X-Ray could not find this gift'),
+        err instanceof Error ? err.message : L('Спробуйте інший запит', 'Попробуйте другой запрос', 'Try another query'),
         'error',
       );
     } finally {
@@ -411,7 +417,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                   type="button"
                   onClick={() => setInspectedGift(null)}
                   className="w-8 h-8 rounded-lg bg-[#F8FAFC] hover:bg-[#E2E8F0] text-[#64748B] flex items-center justify-center cursor-pointer"
-                  title="Очистити"
+                  title={L('Очистити', 'Очистить', 'Clear')}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -484,7 +490,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                 const res = await api.runXRay(`${sn}-${num}`);
                 if (res?.item) onXRayResult(res);
               } catch {
-                onNotify('Не вдалося відкрити NFT', `${sn} #${num}`, 'warning');
+                onNotify(L('Не вдалося відкрити NFT', 'Не удалось открыть NFT', 'Failed to open NFT'), `${sn} #${num}`, 'warning');
               }
             }}
           />
@@ -574,11 +580,14 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
               <div className="rounded-xl px-3 py-2 bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-between text-[11px]">
                 <span className="inline-flex items-center gap-1.5 font-bold text-[#0B1120]">
                   <Flame className="w-3.5 h-3.5 text-[#0098EA]" />
-                  Тонкий стакан: {activeCol.thin_floor_count} лотів до +
-                  {activeCol.thin_floor_gap_percent.toFixed(1)}%
+                  {L(
+                    `Тонкий стакан: ${activeCol.thin_floor_count} лотів до +${activeCol.thin_floor_gap_percent.toFixed(1)}%`,
+                    `Тонкий стакан: ${activeCol.thin_floor_count} лотов до +${activeCol.thin_floor_gap_percent.toFixed(1)}%`,
+                    `Thin floor: ${activeCol.thin_floor_count} listings up to +${activeCol.thin_floor_gap_percent.toFixed(1)}%`,
+                  )}
                 </span>
                 <span className="font-extrabold text-[#0077C8] tabular-nums">
-                  Спред {activeCol.bid_ask_spread_percent.toFixed(1)}%
+                  {L('Спред', 'Спред', 'Spread')} {activeCol.bid_ask_spread_percent.toFixed(1)}%
                 </span>
               </div>
             )}
@@ -602,14 +611,14 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                 <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                   <h3 className="text-xs font-extrabold text-[#0B1120] flex items-center gap-1.5">
                     <Layers className="w-3.5 h-3.5 text-[#0098EA]" />
-                    Флор по трейтах
+                    {L('Флор по трейтах', 'Флор по трейтам', 'Trait Floors')}
                   </h3>
                   <div className="flex gap-1 bg-[#F4F7FB] p-0.5 rounded-lg border border-[#E2E8F0]">
                     {(
                       [
-                        ['models', `Моделі (${(chartData?.traits?.models || []).length})`],
-                        ['backdrops', `Фони (${(chartData?.traits?.backdrops || []).length})`],
-                        ['symbols', `Символи (${(chartData?.traits?.symbols || []).length})`],
+                        ['models', `${L('Моделі', 'Модели', 'Models')} (${(chartData?.traits?.models || []).length})`],
+                        ['backdrops', `${L('Фони', 'Фоны', 'Backdrops')} (${(chartData?.traits?.backdrops || []).length})`],
+                        ['symbols', `${L('Символи', 'Символы', 'Symbols')} (${(chartData?.traits?.symbols || []).length})`],
                       ] as const
                     ).map(([key, label]) => (
                       <button
@@ -650,7 +659,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                           </span>
                           {isPinned && inspectedGift && (
                             <span className="px-1.5 py-0.5 rounded bg-[#0098EA] text-white text-[9.5px] font-extrabold shrink-0">
-                              Ваш NFT #{inspectedGift.number}
+                              {L(`Ваш NFT #${inspectedGift.number}`, `Ваш NFT #${inspectedGift.number}`, `Your NFT #${inspectedGift.number}`)}
                             </span>
                           )}
                         </div>
@@ -659,7 +668,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                             {formatTon(t.floor_price)} TON
                           </span>
                           <span className="text-[10px] text-[#64748B] ml-1.5">
-                            ({t.supply} шт)
+                            ({t.supply} {pcsLabel})
                           </span>
                         </div>
                       </div>
@@ -673,7 +682,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
             {depthList.length > 0 && (
               <div className="pt-2 border-t border-[#F1F5F9]">
                 <h3 className="text-xs font-extrabold text-[#0B1120] mb-2">
-                  Глибина стакана (Orderbook)
+                  {L('Глибина стакана (Orderbook)', 'Глубина стакана (Orderbook)', 'Orderbook Depth')}
                 </h3>
                 <div className="space-y-1.5">
                   {depthList.slice(0, 5).map((lvl, idx) => {
@@ -693,7 +702,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                           />
                         </div>
                         <span className="w-10 text-right font-bold text-[#334155] shrink-0">
-                          {lvl.count} шт
+                          {lvl.count} {pcsLabel}
                         </span>
                       </div>
                     );
@@ -709,11 +718,11 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
               <div className="flex items-center justify-between mb-2.5">
                 <h2 className="font-display text-[13.5px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
                   <Activity className="w-4 h-4 text-[#0098EA]" />
-                  Моделі колекції {activeCol ? `· ${activeCol.name}` : ''} (
+                  {L('Моделі колекції', 'Модели коллекции', 'Collection Models')} {activeCol ? `· ${activeCol.name}` : ''} (
                   {collectionModels.length || collections.length})
                 </h2>
                 <span className="text-[10.5px] font-semibold text-[#64748B]">
-                  Натисніть на модель
+                  {L('Натисніть на модель', 'Нажмите на модель', 'Tap a model')}
                 </span>
               </div>
 
@@ -766,7 +775,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                               {formatTon(m.floor_price, 1)} TON
                             </span>
                             <span className="text-[10px] font-semibold text-[#64748B] tabular-nums">
-                              {m.supply} шт
+                              {m.supply} {pcsLabel}
                             </span>
                           </div>
                         </button>
@@ -804,7 +813,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                             {formatTon(c.floor_price, 1)} TON
                           </span>
                           <span className="text-[10px] font-semibold text-[#64748B] tabular-nums">
-                            {c.supply} шт
+                            {c.supply} {pcsLabel}
                           </span>
                         </div>
                       </button>
@@ -817,14 +826,14 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
               <div className="flex items-center justify-between gap-2 mb-2.5">
                 <h3 className="font-display text-[13.5px] font-extrabold text-[#0B1120] flex items-center gap-1.5 shrink-0">
                   <Palette className="w-4 h-4 text-[#0098EA]" />
-                  Фони
+                  {L('Фони', 'Фоны', 'Backdrops')}
                 </h3>
                 <select
                   value={selectedBackdropCol}
                   onChange={(e) => setSelectedBackdropCol(e.target.value)}
                   className="bg-[#F4F7FB] border border-[#E2E8F0] rounded-xl text-xs font-bold text-[#0B1120] h-8 px-2.5 max-w-[210px] focus:outline-none focus:border-[#0098EA]"
                 >
-                  <option value="">Всі колекції (80 фонів)</option>
+                  <option value="">{L('Всі колекції (80 фонів)', 'Все коллекции (80 фонов)', 'All collections (80 backdrops)')}</option>
                   {collections.map((c) => (
                     <option key={c.short_name} value={c.short_name}>
                       {c.name}
@@ -855,9 +864,17 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                           <p className="font-extrabold text-[#0B1120] truncate">{label}</p>
                           <p className="text-[10px] text-[#64748B]">
                             {typeof tb.rarity_percent === 'number'
-                              ? `Рідкість ${tb.rarity_percent.toFixed(1)}%`
-                              : `${colCount} колекцій`}
-                            {typeof tb.supply === 'number' ? ` · ${tb.supply} шт` : ''}
+                              ? L(
+                                  `Рідкість ${tb.rarity_percent.toFixed(1)}%`,
+                                  `Редкость ${tb.rarity_percent.toFixed(1)}%`,
+                                  `Rarity ${tb.rarity_percent.toFixed(1)}%`,
+                                )
+                              : L(
+                                  `${colCount} колекцій`,
+                                  `${colCount} коллекций`,
+                                  `${colCount} collections`,
+                                )}
+                            {typeof tb.supply === 'number' ? ` · ${tb.supply} ${pcsLabel}` : ''}
                           </p>
                         </div>
                       </div>
@@ -868,7 +885,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                           </p>
                         ) : null}
                         <span className="font-extrabold text-[#0077C8] text-[11px]">
-                          +{tb.avg_premium_percent.toFixed(1)}% до флора
+                          +{tb.avg_premium_percent.toFixed(1)}% {L('до флора', 'к флору', 'above floor')}
                         </span>
                       </div>
                     </div>
@@ -886,7 +903,9 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
       {subTab === 'crafts' && (
         <div className="space-y-3">
           <div className="ton-card rounded-2xl p-3 flex items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-[#0B1120] shrink-0">Колекція:</span>
+            <span className="text-xs font-extrabold text-[#0B1120] shrink-0">
+              {L('Колекція:', 'Коллекция:', 'Collection:')}
+            </span>
             <select
               value={selectedShortName}
               onChange={(e) => setSelectedShortName(e.target.value)}
@@ -913,7 +932,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
         <section className="ton-card rounded-2xl p-3.5 sm:p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <h2 className="font-display text-[14px] font-extrabold text-[#0B1120]">
-              Усі колекції ({collections.length})
+              {L(`Усі колекції (${collections.length})`, `Все коллекции (${collections.length})`, `All collections (${collections.length})`)}
             </h2>
             <div className="flex items-center gap-2">
               <div className="relative flex-1 sm:w-64">
@@ -922,7 +941,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Пошук серед усіх 124+ колекцій..."
+                  placeholder={L('Пошук серед усіх 124+ колекцій...', 'Поиск среди всех 124+ коллекций...', 'Search across all 124+ collections...')}
                   className="w-full h-9 pl-8 pr-3 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] text-xs font-medium text-[#0B1120] focus:outline-none focus:border-[#0098EA]"
                 />
               </div>
@@ -931,11 +950,11 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                 onChange={(e) => setSort(e.target.value as SortKey)}
                 className="h-9 text-[11px] font-bold text-[#0077C8] bg-[#E8F5FE] border border-[#BAE3FC] px-2.5 rounded-xl focus:outline-none cursor-pointer shrink-0"
               >
-                <option value="volume_desc">Об&apos;єм ↓</option>
-                <option value="floor_desc">Флор ↓</option>
-                <option value="change_desc">Зріст 24г ↓</option>
-                <option value="liquidity_desc">Ліквідність ↓</option>
-                <option value="spread_desc">Bid-Ask Спред ↓</option>
+                <option value="volume_desc">{L("Об'єм ↓", 'Объём ↓', 'Volume ↓')}</option>
+                <option value="floor_desc">{L('Флор ↓', 'Флор ↓', 'Floor ↓')}</option>
+                <option value="change_desc">{L('Зріст 24г ↓', 'Рост 24ч ↓', '24h Change ↓')}</option>
+                <option value="liquidity_desc">{L('Ліквідність ↓', 'Ликвидность ↓', 'Liquidity ↓')}</option>
+                <option value="spread_desc">{L('Bid-Ask Спред ↓', 'Bid-Ask Спред ↓', 'Bid-Ask Spread ↓')}</option>
               </select>
             </div>
           </div>
@@ -976,17 +995,17 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({
                         {col.wash_trade_flag && (
                           <AlertTriangle
                             className="w-3 h-3 text-[#0098EA] shrink-0"
-                            aria-label="Wash-trade ризик"
+                            aria-label={L('Wash-trade ризик', 'Wash-trade риск', 'Wash-trade risk')}
                           />
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-[#64748B] tabular-nums">
-                        <span>Лікв. {col.liquidity_score}</span>
+                        <span>{L('Лікв.', 'Ликв.', 'Liq.')} {col.liquidity_score}</span>
                         <span>·</span>
                         <span>Bid-Ask {col.bid_ask_spread_percent.toFixed(1)}%</span>
                         {col.arbitrage_spread_percent > 3 && (
                           <span className="text-[#0077C8] font-bold">
-                            Арб +{col.arbitrage_spread_percent.toFixed(1)}%
+                            {L('Арб', 'Арб', 'Arb')} +{col.arbitrage_spread_percent.toFixed(1)}%
                           </span>
                         )}
                       </div>

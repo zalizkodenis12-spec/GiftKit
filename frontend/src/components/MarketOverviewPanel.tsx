@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { BarChart3, Coins, Layers, ShoppingBag, TrendingUp } from 'lucide-react';
 import type { MarketOverviewResponse } from '../types/api';
 import { formatPercent, formatTon, haptic } from '../utils/format';
+import { useI18n } from '../i18n';
 
 interface MarketOverviewPanelProps {
   data: MarketOverviewResponse | null;
@@ -28,11 +29,12 @@ const ALL_MODE_SHADES: Record<string, string> = {
   fragment: '#93C5FD',
 };
 
-function fmtCompact(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)} млн`;
-  if (n >= 10_000) return `${(n / 1_000).toFixed(1)} тис.`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(2)} тис.`;
-  return n.toLocaleString('uk-UA');
+function fmtCompact(n: number, lang: string): string {
+  const numLocale = lang === 'en' ? 'en-US' : lang === 'ru' ? 'ru-RU' : 'uk-UA';
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}${lang === 'en' ? 'M' : ' млн'}`;
+  if (n >= 10_000) return `${(n / 1_000).toFixed(1)}${lang === 'en' ? 'K' : lang === 'ru' ? ' тыс.' : ' тис.'}`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(2)}${lang === 'en' ? 'K' : lang === 'ru' ? ' тыс.' : ' тис.'}`;
+  return n.toLocaleString(numLocale);
 }
 
 export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
@@ -42,6 +44,9 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
   onToggleMarket,
   onResetMarkets,
 }) => {
+  const { lang } = useI18n();
+  const L = (ua: string, ru: string, en: string) => (lang === 'en' ? en : lang === 'ru' ? ru : ua);
+  const numLocale = lang === 'en' ? 'en-US' : lang === 'ru' ? 'ru-RU' : 'uk-UA';
   const [volPeriod, setVolPeriod] = useState<'24h' | '7d' | '30d'>('24h');
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
@@ -103,7 +108,7 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
             <BarChart3 className="w-3.5 h-3.5 text-[#0098EA]" />
           </span>
           <span className="font-display text-[13.5px] font-extrabold text-[#0B1120]">
-            Статистика ринку подарунків Telegram
+            {L('Статистика ринку подарунків Telegram', 'Статистика рынка подарков Telegram', 'Telegram Gifts Market Stats')}
           </span>
         </div>
 
@@ -120,7 +125,7 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
                 : 'bg-[#F8FAFC] text-[#64748B] border-[#E2E8F0] hover:border-[#BAE3FC]'
             }`}
           >
-            Всі маркети
+            {L('Всі маркети', 'Все маркеты', 'All markets')}
           </button>
           {MARKETS.map((m) => {
             const active = isFiltered ? selectedMarkets.includes(m.key) : false;
@@ -162,30 +167,30 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
                 <Coins className="w-3.5 h-3.5 text-[#0098EA]" />
               </span>
               <p className="text-[11px] font-bold text-[#64748B] leading-tight">
-                Капіталізація всіх колекцій
+                {L('Капіталізація всіх колекцій', 'Капитализация всех коллекций', 'Total Market Cap')}
               </p>
             </div>
           </div>
 
           <div className="space-y-2 tabular-nums">
             <p className="font-display text-[23px] font-extrabold text-[#0B1120] leading-none tracking-tight">
-              {fmtCompact(data.market_cap_ton)}{' '}
+              {fmtCompact(data.market_cap_ton, lang)}{' '}
               <span className="text-xs font-extrabold text-[#0098EA]">TON</span>
             </p>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[#E8F5FE] border border-[#BAE3FC] text-[10.5px] font-extrabold text-[#0077C8]">
-                {formatPercent(data.mcap_change_24h)} за добу
+                {formatPercent(data.mcap_change_24h)} {L('за добу', 'за сутки', '24h')}
               </span>
               <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-[#F4F7FB] border border-[#E2E8F0] text-[10.5px] font-bold text-[#334155]">
-                {formatPercent(data.mcap_change_7d)} за тиждень
+                {formatPercent(data.mcap_change_7d)} {L('за тиждень', 'за неделю', '7d')}
               </span>
             </div>
           </div>
 
           <div className="border-t border-[#F1F5F9] pt-2 flex items-center justify-between text-[11px] tabular-nums">
-            <span className="font-semibold text-[#64748B]">Еквівалент USD</span>
+            <span className="font-semibold text-[#64748B]">{L('Еквівалент USD', 'Эквивалент USD', 'USD Equivalent')}</span>
             <span className="font-extrabold text-[#334155]">
-              ≈ ${fmtCompact(data.market_cap_usd)}
+              ≈ ${fmtCompact(data.market_cap_usd, lang)}
             </span>
           </div>
         </div>
@@ -198,7 +203,7 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
               <span className="w-7 h-7 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
                 <ShoppingBag className="w-3.5 h-3.5 text-[#0098EA]" />
               </span>
-              <p className="text-[11px] font-bold text-[#64748B] truncate">На продажі</p>
+              <p className="text-[11px] font-bold text-[#64748B] truncate">{L('На продажі', 'В продаже', 'On Sale')}</p>
             </div>
             <span className="px-2 py-0.5 rounded-lg bg-[#E8F5FE] border border-[#BAE3FC] text-[#0077C8] text-[10.5px] font-extrabold tabular-nums shrink-0">
               {data.listed_percent}%
@@ -207,10 +212,14 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
 
           <div className="tabular-nums">
             <p className="font-display text-[23px] font-extrabold text-[#0B1120] leading-none tracking-tight">
-              {data.total_listed.toLocaleString('uk-UA')}
+              {data.total_listed.toLocaleString(numLocale)}
             </p>
             <p className="text-[11px] font-semibold text-[#64748B] mt-1">
-              із {fmtCompact(data.upgraded)} покращених
+              {L(
+                `із ${fmtCompact(data.upgraded, lang)} покращених`,
+                `из ${fmtCompact(data.upgraded, lang)} улучшенных`,
+                `of ${fmtCompact(data.upgraded, lang)} upgraded`,
+              )}
             </p>
           </div>
 
@@ -224,7 +233,7 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
                   <button
                     key={m.key}
                     type="button"
-                    title={`${m.label}: ${fmtCompact(cnt)}`}
+                    title={`${m.label}: ${fmtCompact(cnt, lang)}`}
                     onClick={() => onToggleMarket(m.key)}
                     style={{ width: `${pct}%`, backgroundColor: getSegmentColor(m.key) }}
                     className="h-full transition-colors cursor-pointer"
@@ -249,7 +258,7 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
                     style={{ backgroundColor: getSegmentColor(m.key) }}
                   />
                   <span>
-                    {m.label} {fmtCompact(data.listed_by_market[m.key] || 0)}
+                    {m.label} {fmtCompact(data.listed_by_market[m.key] || 0, lang)}
                   </span>
                 </button>
               ))}
@@ -265,14 +274,14 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
               <span className="w-7 h-7 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
                 <TrendingUp className="w-3.5 h-3.5 text-[#0098EA]" />
               </span>
-              <p className="text-[11px] font-bold text-[#64748B] truncate">Об&apos;єм продажів</p>
+              <p className="text-[11px] font-bold text-[#64748B] truncate">{L("Об'єм продажів", 'Объём продаж', 'Sales Volume')}</p>
             </div>
             <div className="inline-flex bg-[#F4F7FB] rounded-lg p-0.5 border border-[#E2E8F0] shrink-0">
               {(
                 [
-                  ['24h', 'Доба'],
-                  ['7d', '7д'],
-                  ['30d', '30д'],
+                  ['24h', L('Доба', 'Сутки', '24h')],
+                  ['7d', L('7д', '7д', '7d')],
+                  ['30d', L('30д', '30д', '30d')],
                 ] as const
               ).map(([k, lbl]) => (
                 <button
@@ -291,11 +300,11 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
 
           <div className="tabular-nums">
             <p className="font-display text-[23px] font-extrabold text-[#0B1120] leading-none tracking-tight">
-              {fmtCompact(displayedVolume)}{' '}
+              {fmtCompact(displayedVolume, lang)}{' '}
               <span className="text-xs font-extrabold text-[#0098EA]">TON</span>
             </p>
             <p className="text-[11px] font-semibold text-[#64748B] mt-1">
-              {displayedSales.toLocaleString('uk-UA')} продажів
+              {displayedSales.toLocaleString(numLocale)} {L('продажів', 'продаж', 'sales')}
             </p>
           </div>
 
@@ -316,9 +325,11 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
               })}
             </div>
             <div className="flex items-center justify-between text-[10px] font-semibold text-[#64748B]">
-              <span>Частка маркетів</span>
+              <span>{L('Частка маркетів', 'Доля маркетов', 'Market Share')}</span>
               <span className="text-[#0077C8] font-bold">
-                {isFiltered ? `${selectedMarkets.length} обрано` : 'Усі 5 маркетів'}
+                {isFiltered
+                  ? L(`${selectedMarkets.length} обрано`, `${selectedMarkets.length} выбрано`, `${selectedMarkets.length} selected`)
+                  : L('Усі 5 маркетів', 'Все 5 маркетов', 'All 5 markets')}
               </span>
             </div>
           </div>
@@ -332,25 +343,25 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
               <span className="w-7 h-7 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] flex items-center justify-center shrink-0">
                 <Layers className="w-3.5 h-3.5 text-[#0098EA]" />
               </span>
-              <p className="text-[11px] font-bold text-[#64748B] truncate">Подарків випущено</p>
+              <p className="text-[11px] font-bold text-[#64748B] truncate">{L('Подарунків випущено', 'Подарков выпущено', 'Gifts Minted')}</p>
             </div>
           </div>
 
           <p className="font-display text-[23px] font-extrabold text-[#0B1120] tabular-nums leading-none tracking-tight">
-            {fmtCompact(data.total_minted)}
+            {fmtCompact(data.total_minted, lang)}
           </p>
 
           <div className="border-t border-[#F1F5F9] divide-y divide-[#F1F5F9] text-[10.5px] tabular-nums">
             <div className="flex items-center justify-between py-1">
-              <span className="font-semibold text-[#64748B]">Існують зараз</span>
-              <span className="font-extrabold text-[#0B1120]">{fmtCompact(data.alive_now)}</span>
+              <span className="font-semibold text-[#64748B]">{L('Існують зараз', 'Существуют сейчас', 'Existing Now')}</span>
+              <span className="font-extrabold text-[#0B1120]">{fmtCompact(data.alive_now, lang)}</span>
             </div>
             <div className="flex items-center justify-between py-1">
-              <span className="font-semibold text-[#64748B]">Спалено всього</span>
-              <span className="font-extrabold text-[#0077C8]">{fmtCompact(data.burned_total)}</span>
+              <span className="font-semibold text-[#64748B]">{L('Спалено всього', 'Сожжено всего', 'Total Burned')}</span>
+              <span className="font-extrabold text-[#0077C8]">{fmtCompact(data.burned_total, lang)}</span>
             </div>
             <div className="flex items-center justify-between pt-1">
-              <span className="font-semibold text-[#64748B]">Спалено за добу</span>
+              <span className="font-semibold text-[#64748B]">{L('Спалено за добу', 'Сожжено за сутки', 'Burned 24h')}</span>
               <span className="font-extrabold text-[#0B1120]">{data.burned_24h}</span>
             </div>
           </div>
@@ -363,18 +374,26 @@ export const MarketOverviewPanel: React.FC<MarketOverviewPanelProps> = ({
           <div>
             <h3 className="font-display text-[13.5px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
               <TrendingUp className="w-4 h-4 text-[#0098EA]" />
-              Об&apos;єм продажів за 30 днів по маркетах
+              {L("Об'єм продажів за 30 днів по маркетах", 'Объём продаж за 30 дней по маркетам', '30-Day Sales Volume by Market')}
             </h3>
             <p className="text-[11px] font-semibold text-[#64748B] tabular-nums">
-              {fmtCompact(total30dFiltered)} TON ·{' '}
+              {fmtCompact(total30dFiltered, lang)} TON ·{' '}
               {isFiltered
-                ? `Обрано: ${selectedMarkets.map((m) => m.toUpperCase()).join(', ')}`
-                : 'Усі 5 маркетів (натисніть на маркет, щоб виділити)'}
+                ? L(
+                    `Обрано: ${selectedMarkets.map((m) => m.toUpperCase()).join(', ')}`,
+                    `Выбрано: ${selectedMarkets.map((m) => m.toUpperCase()).join(', ')}`,
+                    `Selected: ${selectedMarkets.map((m) => m.toUpperCase()).join(', ')}`,
+                  )
+                : L(
+                    'Усі 5 маркетів (натисніть на маркет, щоб виділити)',
+                    'Все 5 маркетов (нажмите на маркет, чтобы выделить)',
+                    'All 5 markets (click a market to highlight)',
+                  )}
             </p>
           </div>
           {hoveredDay && (
             <div className="px-2.5 py-1 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] text-[11px] font-extrabold text-[#0077C8] tabular-nums">
-              {hoveredDay.label}: {formatTon(hoveredDay.total_ton, 0)} TON ({hoveredDay.sales_count} угод)
+              {hoveredDay.label}: {formatTon(hoveredDay.total_ton, 0)} TON ({hoveredDay.sales_count} {L('угод', 'сделок', 'deals')})
             </div>
           )}
         </div>

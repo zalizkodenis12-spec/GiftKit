@@ -28,6 +28,7 @@ import { AnalyticsPage } from './pages/AnalyticsPage';
 import { SniperPage } from './pages/SniperPage';
 import { PortfolioPage } from './pages/PortfolioPage';
 import { MarketsPage } from './pages/MarketsPage';
+import { useI18n } from './i18n';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('scanner');
@@ -46,6 +47,8 @@ export const App: React.FC = () => {
     }
     return null;
   });
+  const { lang } = useI18n();
+  const L = (ua: string, ru: string, en: string) => (lang === 'en' ? en : lang === 'ru' ? ru : ua);
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [collections, setCollections] = useState<CollectionSummary[]>([]);
   const [portfolio, setPortfolio] = useState<PortfolioResponse | null>(null);
@@ -410,15 +413,18 @@ export const App: React.FC = () => {
       });
       await Promise.all([loadPortfolio(), loadOverview()]);
       notify(
-        res.dry_run ? 'DRY-RUN покупка успішна!' : 'NFT успішно куплено!',
-        res.message || `${item.collection_name} #${item.number} додано в портфель`,
+        res.dry_run
+          ? L('DRY-RUN покупка успішна!', 'DRY-RUN покупка успешна!', 'DRY-RUN buy succeeded!')
+          : L('NFT успішно куплено!', 'NFT успешно куплен!', 'NFT purchased!'),
+        res.message ||
+          `${item.collection_name} #${item.number} ${L('додано в портфель', 'добавлен в портфель', 'added to portfolio')}`,
         'success',
       );
       closeDrawer();
     } catch (err) {
       notify(
-        'Помилка покупки',
-        err instanceof Error ? err.message : 'Перевірте ліміти ризику',
+        L('Помилка покупки', 'Ошибка покупки', 'Purchase error'),
+        err instanceof Error ? err.message : L('Перевірте ліміти ризику', 'Проверьте лимиты риска', 'Check risk limits'),
         'error',
       );
     }
@@ -438,14 +444,14 @@ export const App: React.FC = () => {
       });
       setRefreshTick((t) => t + 1);
       notify(
-        'Офер виставлено!',
-        `${item.collection_name} · ставка ${bid} TON (авто-перебиття увімк.)`,
+        L('Офер виставлено!', 'Оффер выставлен!', 'Offer placed!'),
+        `${item.collection_name} · ${L('ставка', 'ставка', 'bid')} ${bid} TON (${L('авто-перебиття увімк.', 'авто-перебитие вкл.', 'auto-outbid on')})`,
         'success',
       );
     } catch (err) {
       notify(
-        'Помилка офера',
-        err instanceof Error ? err.message : 'Спробуйте ще раз',
+        L('Помилка офера', 'Ошибка оффера', 'Offer error'),
+        err instanceof Error ? err.message : L('Спробуйте ще раз', 'Попробуйте ещё раз', 'Please try again'),
         'error',
       );
     }

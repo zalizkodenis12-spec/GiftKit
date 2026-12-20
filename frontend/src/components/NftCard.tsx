@@ -3,6 +3,7 @@ import { TrendingDown, TrendingUp } from 'lucide-react';
 import type { AnalyzedListing } from '../types/api';
 import { formatTon, getMarketMeta, haptic } from '../utils/format';
 import { NftImage } from './NftImage';
+import { translateDynamicLabel, useI18n } from '../i18n';
 
 interface NftCardProps {
   item: AnalyzedListing;
@@ -19,26 +20,36 @@ export const NftCard: React.FC<NftCardProps> = ({
   statusPill,
   offchainMode,
 }) => {
+  const { lang } = useI18n();
+  const L = (ua: string, ru: string, en: string) =>
+    lang === 'en' ? en : lang === 'ru' ? ru : ua;
+
   const marketMeta = getMarketMeta(item.market);
   const modelAttr = item.attributes?.find((a) => a.type === 'model');
   const backdropAttr = item.attributes?.find((a) => a.type === 'backdrop');
   const symbolAttr = item.attributes?.find((a) => a.type === 'symbol');
   const isProfitable = item.net_profit_ton >= 0;
 
+  const isOnSalePill =
+    statusPill === 'На продажі' || statusPill === 'В продаже' || statusPill === 'On sale';
+
   const resolvedStatusPill =
-    statusPill ||
+    (statusPill
+      ? isOnSalePill
+        ? L('На продажі', 'В продаже', 'On sale')
+        : translateDynamicLabel(statusPill, lang)
+      : undefined) ||
     (offchainMode ||
     item.listing_status === 'offchain_profile' ||
     item.listing_status === 'offchain_hidden'
       ? 'Off-chain'
       : undefined);
 
-  const statusPillClass =
-    resolvedStatusPill === 'На продажі'
-      ? 'bg-[#0098EA] text-white border-[#0098EA]'
-      : resolvedStatusPill === 'Off-chain'
-        ? 'bg-[#E8F5FE]/95 text-[#0077C8] border-[#BAE3FC]'
-        : 'bg-white/95 text-[#334155] border-[#CBD5E1]';
+  const statusPillClass = isOnSalePill
+    ? 'bg-[#0098EA] text-white border-[#0098EA]'
+    : resolvedStatusPill === 'Off-chain'
+      ? 'bg-[#E8F5FE]/95 text-[#0077C8] border-[#BAE3FC]'
+      : 'bg-white/95 text-[#334155] border-[#CBD5E1]';
 
   return (
     <button
@@ -110,7 +121,9 @@ export const NftCard: React.FC<NftCardProps> = ({
                 </span>
               </>
             ) : (
-              <span>Лікв. {item.liquidity_score}/100</span>
+              <span>
+                {L('Лікв.', 'Ликв.', 'Liq.')} {item.liquidity_score}/100
+              </span>
             )}
           </p>
 
@@ -118,7 +131,7 @@ export const NftCard: React.FC<NftCardProps> = ({
             item.listing_status === 'offchain_profile' ||
             item.listing_status === 'offchain_hidden') && (
             <p className="text-[10px] font-bold text-[#0077C8] truncate">
-              Off-chain · Написати власнику
+              {L('Off-chain · Написати власнику', 'Off-chain · Написать владельцу', 'Off-chain · DM owner')}
             </p>
           )}
         </div>
@@ -139,9 +152,11 @@ export const NftCard: React.FC<NftCardProps> = ({
 
           {/* Floor vs Fair Value */}
           <div className="flex items-center justify-between text-[10px] text-[#64748B] mt-1 tabular-nums">
-            <span>Флор: {formatTon(item.collection_floor, 1)}</span>
+            <span>
+              {L('Флор', 'Флор', 'Floor')}: {formatTon(item.collection_floor, 1)}
+            </span>
             <span className="text-[#0077C8] font-bold">
-              Оцінка: {formatTon(item.fair_value, 1)}
+              {L('Оцінка', 'Оценка', 'Fair')}: {formatTon(item.fair_value, 1)}
             </span>
           </div>
 

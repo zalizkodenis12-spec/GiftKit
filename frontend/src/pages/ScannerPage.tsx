@@ -51,7 +51,10 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   onSelectListing,
   onNotify,
 }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const L = (ua: string, ru: string, en: string) =>
+    lang === 'en' ? en : lang === 'ru' ? ru : ua;
+  const numLocale = lang === 'en' ? 'en-US' : lang === 'ru' ? 'ru-RU' : 'uk-UA';
   const [items, setItems] = useState<AnalyzedListing[]>([]);
   const [arbitrage, setArbitrage] = useState<ArbitrageOpportunity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -291,8 +294,10 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
     } catch (err) {
       if (seq !== requestSeqRef.current) return;
       onNotify(
-        'Не вдалося завантажити сканер',
-        err instanceof Error ? err.message : 'Перевірте підключення до бекенду',
+        L('Не вдалося завантажити сканер', 'Не удалось загрузить сканер', 'Failed to load scanner'),
+        err instanceof Error
+          ? err.message
+          : L('Перевірте підключення до бекенду', 'Проверьте подключение к серверу', 'Check backend connection'),
         'error',
       );
     } finally {
@@ -611,7 +616,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
       <div className="space-y-1.5">
         <div
           role="tablist"
-          aria-label="Режим сканера"
+          aria-label={L('Режим сканера', 'Режим сканера', 'Scanner mode')}
           className="w-full rounded-full p-1 bg-white border border-[#E2E8F0] grid grid-cols-2 gap-1 shadow-[0_2px_8px_rgba(11,17,32,0.03)]"
         >
           <button
@@ -805,8 +810,8 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                   : collections.reduce((acc, c) => acc + Math.max(0, (c.supply || 0) - (c.listed_count || 0)), 0);
                 if (offchainPool > filteredItems.length) {
                   return t('scanner.shown_of_offchain', {
-                    shown: filteredItems.length.toLocaleString('uk-UA'),
-                    total: offchainPool.toLocaleString('uk-UA'),
+                    shown: filteredItems.length.toLocaleString(numLocale),
+                    total: offchainPool.toLocaleString(numLocale),
                   });
                 }
               }
@@ -822,14 +827,14 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
                     ? 'scanner.shown_of_offchain'
                     : 'scanner.shown_of_onsale',
                   {
-                    shown: filteredItems.length.toLocaleString('uk-UA'),
-                    total: realTotal.toLocaleString('uk-UA'),
+                    shown: filteredItems.length.toLocaleString(numLocale),
+                    total: realTotal.toLocaleString(numLocale),
                   },
                 );
               }
               return t(
                 listingMode === 'offchain' ? 'scanner.offchain_count' : 'scanner.lots_count',
-                { count: filteredItems.length.toLocaleString('uk-UA') },
+                { count: filteredItems.length.toLocaleString(numLocale) },
               );
             })()}
           </span>
@@ -963,7 +968,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
               </button>
             ) : (
               <p className="text-[11px] font-semibold text-[#64748B]">
-                {t('scanner.all_loaded', { count: filteredItems.length.toLocaleString('uk-UA') })}
+                {t('scanner.all_loaded', { count: filteredItems.length.toLocaleString(numLocale) })}
               </p>
             )}
           </div>

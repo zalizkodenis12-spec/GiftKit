@@ -38,7 +38,7 @@ import {
   openExternalLink,
 } from '../utils/format';
 import { NftImage } from './NftImage';
-import { useI18n } from '../i18n';
+import { translateDynamicLabel, useI18n } from '../i18n';
 
 interface NftDetailDrawerProps {
   item: AnalyzedListing | null;
@@ -79,7 +79,9 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
   onFindTwins,
   onNotify,
 }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const L = (ua: string, ru: string, en: string) =>
+    lang === 'en' ? en : lang === 'ru' ? ru : ua;
   const [busyAction, setBusyAction] = useState<'buy' | 'offer' | 'portfolio' | null>(null);
   const [targetSell, setTargetSell] = useState<string>('');
   const [visionLoading, setVisionLoading] = useState(false);
@@ -208,11 +210,11 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
     price: suggestedOffer,
   });
 
-  const overpayWarningText =
-    item.overpay_warning ||
-    (typeof item.overpay_model_percent === 'number' && item.overpay_model_percent >= 15
+  const overpayWarningText = item.overpay_warning
+    ? translateDynamicLabel(item.overpay_warning, lang)
+    : typeof item.overpay_model_percent === 'number' && item.overpay_model_percent >= 15
       ? t('drawer.overpay_warning', { pct: Math.round(item.overpay_model_percent) })
-      : null);
+      : null;
 
   const handleShareGift = () => {
     haptic('light');
@@ -233,24 +235,36 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
     try {
       await navigator.clipboard.writeText(offerText);
       setOfferCopied(true);
-      onNotify?.('Текст оферу скопійовано', 'Вставте його в чат з власником у Telegram', 'success');
+      onNotify?.(
+        L('Текст оферу скопійовано', 'Текст оффера скопирован', 'Offer text copied'),
+        L(
+          'Вставте його в чат з власником у Telegram',
+          'Вставьте его в чат с владельцем в Telegram',
+          'Paste it into your Telegram chat with the owner',
+        ),
+        'success',
+      );
       window.setTimeout(() => setOfferCopied(false), 2400);
     } catch {
-      onNotify?.('Не вдалося скопіювати', 'Спробуйте виділити текст вручну', 'warning');
+      onNotify?.(
+        L('Не вдалося скопіювати', 'Не удалось скопировать', 'Failed to copy'),
+        L('Спробуйте виділити текст вручну', 'Попробуйте выделить текст вручную', 'Try selecting the text manually'),
+        'warning',
+      );
     }
   };
 
   const visualScore = typeof item.visual_score === 'number' ? item.visual_score : null;
   const visualScorePct = visualScore !== null ? Math.min(100, Math.max(6, visualScore * 10)) : 0;
-  const visualTag =
-    item.visual_tag ||
-    (visualScore !== null
+  const visualTag = item.visual_tag
+    ? translateDynamicLabel(item.visual_tag, lang)
+    : visualScore !== null
       ? visualScore >= 8.2
         ? t('drawer.vision_top')
         : visualScore >= 7.0
           ? t('drawer.vision_stylish')
           : t('drawer.vision_standard')
-      : 'AI Vision');
+      : 'AI Vision';
   const swatches = (
     liveSwatches.length > 0 ? liveSwatches : item.color_swatches || []
   )
@@ -308,14 +322,16 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
       setVisionProvider(res.provider || null);
       onUpdateItem?.(updated);
       onNotify?.(
-        'AI Vision оцінку оновлено',
-        `Оцінка естетики: ${(updated.visual_score ?? 0).toFixed(1)} / 10`,
+        L('AI Vision оцінку оновлено', 'Оценка AI Vision обновлена', 'AI Vision score updated'),
+        `${L('Оцінка естетики', 'Оценка эстетики', 'Aesthetic score')}: ${(updated.visual_score ?? 0).toFixed(1)} / 10`,
         'success',
       );
     } catch (err) {
       onNotify?.(
-        'Не вдалося виконати AI Vision',
-        err instanceof Error ? err.message : 'Спробуйте ще раз трохи пізніше',
+        L('Не вдалося виконати AI Vision', 'Не удалось выполнить AI Vision', 'AI Vision failed'),
+        err instanceof Error
+          ? err.message
+          : L('Спробуйте ще раз трохи пізніше', 'Попробуйте ещё раз чуть позже', 'Please try again later'),
         'error',
       );
     } finally {
@@ -344,7 +360,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
               <span
                 className={`px-2 py-0.5 rounded-lg text-[11px] font-bold border ${verdict.badge}`}
               >
-                {item.verdict_label || verdict.label}
+                {translateDynamicLabel(item.verdict_label || verdict.label, lang)}
               </span>
             </div>
             <button
@@ -399,9 +415,13 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                   if (Number.isNaN(ms) || ms <= 0) return null;
                   const days = Math.floor(ms / 86400000);
                   const hours = Math.floor((ms % 86400000) / 3600000);
+                  const dayUnit = L('д', 'д', 'd');
+                  const hourUnit = L('г', 'ч', 'h');
                   return (
                     <span className="px-2 py-0.5 rounded-lg bg-[#F1F5F9] border border-[#CBD5E1] text-[#334155] text-[10px] font-bold tabular-nums">
-                      Лок: {days > 0 ? `${days}д ` : ''}{hours}г
+                      {t('drawer.lock', {
+                        time: `${days > 0 ? `${days}${dayUnit} ` : ''}${hours}${hourUnit}`,
+                      })}
                     </span>
                   );
                 })()}
@@ -606,7 +626,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                 {(item.harmony_label || item.is_monochrome) && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#E8F5FE] text-[#0077C8] border border-[#BAE3FC] text-[10.5px] font-extrabold">
                     <Sparkles className="w-3 h-3 text-[#0098EA]" />
-                    {item.harmony_label || 'Монохром'}
+                    {translateDynamicLabel(item.harmony_label || 'Монохром', lang)}
                   </span>
                 )}
               </div>
@@ -617,7 +637,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] text-[10.5px] font-bold text-[#0077C8] tabular-nums">
                   <Flame className="w-3 h-3 text-[#0098EA]" />
-                  <span>{item.trend_label}</span>
+                  <span>{translateDynamicLabel(item.trend_label, lang)}</span>
                   {typeof item.trend_boost_percent === 'number' &&
                     item.trend_boost_percent > 0 && (
                       <span className="font-extrabold">
@@ -819,7 +839,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                               {formatTon(tier.price)} TON
                             </span>
                             <span className="block text-[9.5px] font-semibold text-[#64748B]">
-                              {tier.label}
+                              {translateDynamicLabel(tier.label, lang)}
                             </span>
                           </td>
                           <td className="py-2 px-2.5">
@@ -841,7 +861,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                             </span>
                           </td>
                           <td className="py-2 px-2.5 text-right font-bold text-[#334155]">
-                            {tier.est_time}
+                            {translateDynamicLabel(tier.est_time, lang)}
                           </td>
                         </tr>
                       );
@@ -900,10 +920,12 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
               </div>
               <div>
                 <p className="text-xs font-extrabold text-[#0B1120]">
-                  Рідкісне Комбо виявлено
+                  {t('drawer.rare_combo')}
                 </p>
                 <p className="text-[11px] text-[#0077C8] font-medium">
-                  {item.combo_label || 'Поєднання рідкісних атрибутів підвищує Fair Value'}
+                  {item.combo_label
+                    ? translateDynamicLabel(item.combo_label, lang)
+                    : t('drawer.rare_combo_desc')}
                 </p>
               </div>
             </div>
@@ -913,7 +935,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
             <div className="rounded-2xl p-3 bg-[#F8FAFC] border border-[#CBD5E1] flex items-center gap-2.5">
               <Flame className="w-4 h-4 text-[#0098EA] shrink-0" />
               <p className="text-[11.5px] font-semibold text-[#0B1120]">
-                Тонкий стакан: {item.thin_floor_warning}
+                {t('drawer.thin_floor')} {translateDynamicLabel(item.thin_floor_warning, lang)}
               </p>
             </div>
           )}
@@ -922,7 +944,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
             <div className="rounded-2xl p-3 bg-[#F8FAFC] border border-[#CBD5E1] flex items-center gap-2.5">
               <ShieldAlert className="w-4 h-4 text-[#0098EA] shrink-0" />
               <p className="text-[11.5px] font-semibold text-[#0B1120]">
-                Увага: виявлено ознаки штучних продажів (Wash-Trade Risk). Перевірте історію.
+                {t('drawer.wash_trade')}
               </p>
             </div>
           )}
@@ -1019,7 +1041,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                       <span className="text-[10px] font-bold text-[#0098EA]">TON</span>
                     </p>
                     <p className="text-[10px] text-[#64748B] tabular-nums flex items-center justify-between">
-                      <span>Комісія {mp.fee_percent}%</span>
+                      <span>{L('Комісія', 'Комиссия', 'Fee')} {mp.fee_percent}%</span>
                       <ExternalLink className="w-2.5 h-2.5 text-[#0098EA]" />
                     </p>
                   </button>
@@ -1061,7 +1083,9 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                           {sMeta.label}
                         </span>
                         <span className="text-[11px] text-[#64748B] truncate">
-                          {sale.tx_type === 'offer_accepted' ? 'Прийнято офер' : 'Прямий продаж'}
+                          {sale.tx_type === 'offer_accepted'
+                            ? t('drawer.offer_accepted')
+                            : t('drawer.direct_sale')}
                         </span>
                       </div>
                       <div className="text-right shrink-0 tabular-nums">
@@ -1069,7 +1093,7 @@ export const NftDetailDrawer: React.FC<NftDetailDrawerProps> = ({
                           {formatTon(sale.price)} TON
                         </span>
                         <span className="block text-[10px] text-[#64748B]">
-                          {formatTimeAgo(sale.timestamp)}
+                          {translateDynamicLabel(formatTimeAgo(sale.timestamp), lang)}
                         </span>
                       </div>
                     </div>

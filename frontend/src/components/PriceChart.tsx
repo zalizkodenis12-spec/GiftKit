@@ -8,6 +8,7 @@ import {
 } from 'lightweight-charts';
 import type { ChartPoint } from '../types/api';
 import { formatTon } from '../utils/format';
+import { useI18n } from '../i18n';
 
 interface PriceChartProps {
   points: ChartPoint[];
@@ -15,6 +16,8 @@ interface PriceChartProps {
 }
 
 export const PriceChart: React.FC<PriceChartProps> = ({ points, height = 220 }) => {
+  const { lang } = useI18n();
+  const L = (ua: string, ru: string, en: string) => (lang === 'en' ? en : lang === 'ru' ? ru : ua);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const [hoverPoint, setHoverPoint] = useState<ChartPoint | null>(null);
@@ -176,15 +179,15 @@ export const PriceChart: React.FC<PriceChartProps> = ({ points, height = 220 }) 
           <div className="flex items-center gap-3 tabular-nums">
             <span className="inline-flex items-center gap-1.5 font-bold text-[#0F172A]">
               <span className="w-2 h-2 rounded-full bg-[#1A6BFF]" />
-              Флор: {formatTon(activePoint.floor)} TON
+              {L('Флор', 'Флор', 'Floor')}: {formatTon(activePoint.floor)} TON
             </span>
             <span className="inline-flex items-center gap-1.5 font-semibold text-[#475569]">
               <span className="w-2 h-0.5 bg-[#0088CC]" />
-              Сер.: {formatTon(activePoint.avg_sale)} TON
+              {L('Сер.', 'Сред.', 'Avg')}: {formatTon(activePoint.avg_sale)} TON
             </span>
           </div>
           <span className="text-[#64748B] font-semibold tabular-nums">
-            Об&apos;єм: {formatTon(activePoint.volume, 1)} TON
+            {L("Об'єм", 'Объём', 'Vol')}: {formatTon(activePoint.volume, 1)} TON
           </span>
         </div>
       )}

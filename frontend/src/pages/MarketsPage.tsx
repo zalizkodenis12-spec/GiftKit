@@ -68,65 +68,117 @@ const MISTAKE_TON_BANDS = [
   { key: '1000+', label: '1000+ TON' },
 ];
 
-const MARKET_DEFINITIONS = [
-  {
-    key: 'portals',
-    name: 'Portals',
-    field: 'portals_init_data' as const,
-    fieldLabel: 'Portals initData (опц. для автопокупки)',
-    fee: '5%',
-    desc: 'Підключено автоматично без ключів (прямий парсинг усіх 124 колекцій, флорів, атрибутів та прямі переходи на лот)',
-    guide:
-      'Публічні флори, атрибути та прямі переходи на лот у @portals працюють автоматично без ключів. Для приватного автобая: відкрийте @portals у Telegram Web -> F12 -> скопіюйте tgWebAppData.',
-  },
-  {
-    key: 'getgems',
-    name: 'Getgems',
-    field: 'getgems_api_key' as const,
-    fieldLabel: 'Getgems API Key (GraphQL)',
-    fee: '5%',
-    desc: 'Публічні флори та статистика працюють автоматично без ключів',
-    guide:
-      'Публічні ончейн-флори та переходи на лоти Getgems працюють автоматично без ключів. Опціональний GraphQL ключ підвищує ліміт запитів.',
-  },
-  {
-    key: 'mrkt',
-    name: 'MRKT',
-    field: 'mrkt_init_data' as const,
-    fieldLabel: 'MRKT Telegram initData (автооновлюється через MTProto)',
-    fee: '4%',
-    desc: 'Живі лоти, флори 135 колекцій та прямі переходи у @mrkt',
-    guide:
-      'Оновлюється автоматично через Telethon MTProto (TG_API_ID + TG_API_HASH) кожні 30 хв або вручну через поле нижче.',
-  },
-  {
-    key: 'tonnel',
-    name: 'Tonnel',
-    field: 'tonnel_init_data' as const,
-    fieldLabel: 'Tonnel Network initData (автооновлюється через MTProto)',
-    fee: '2.5%',
-    desc: 'Живі лоти, флори та прямі переходи у @tonnel_network_bot',
-    guide:
-      'Оновлюється автоматично через Telethon MTProto (TG_API_ID + TG_API_HASH) кожні 30 хв після 1-разового входу сесії або вручну нижче.',
-  },
-  {
-    key: 'fragment',
-    name: 'Fragment & Telegram NFT',
-    field: null,
-    fieldLabel: '',
-    fee: '5%',
-    desc: 'Підключено автоматично без ключів (прямий парсинг колекцій, номерів та прямі переходи t.me/nft/...)',
-    guide: '',
-  },
-];
+function getMarketDefinitions(L: (ua: string, ru: string, en: string) => string) {
+  return [
+    {
+      key: 'portals',
+      name: 'Portals',
+      field: 'portals_init_data' as const,
+      fieldLabel: L(
+        'Portals initData (опц. для автопокупки)',
+        'Portals initData (опц. для автопокупки)',
+        'Portals initData (optional for auto-buy)',
+      ),
+      fee: '5%',
+      desc: L(
+        'Підключено автоматично без ключів (прямий парсинг усіх 124 колекцій, флорів, атрибутів та прямі переходи на лот)',
+        'Подключено автоматически без ключей (прямой парсинг всех 124 коллекций, флоров, атрибутов и прямые переходы на лот)',
+        'Connected automatically without keys (direct parsing of all 124 collections, floors, traits & direct listing links)',
+      ),
+      guide: L(
+        'Публічні флори, атрибути та прямі переходи на лот у @portals працюють автоматично без ключів. Для приватного автобая: відкрийте @portals у Telegram Web -> F12 -> скопіюйте tgWebAppData.',
+        'Публичные флоры, атрибуты и прямые переходы на лот в @portals работают автоматически без ключей. Для приватного автобая: откройте @portals в Telegram Web -> F12 -> скопируйте tgWebAppData.',
+        'Public floors, traits & direct listing links on @portals work automatically without keys. For private auto-buy: open @portals in Telegram Web -> F12 -> copy tgWebAppData.',
+      ),
+    },
+    {
+      key: 'getgems',
+      name: 'Getgems',
+      field: 'getgems_api_key' as const,
+      fieldLabel: 'Getgems API Key (GraphQL)',
+      fee: '5%',
+      desc: L(
+        'Публічні флори та статистика працюють автоматично без ключів',
+        'Публичные флоры и статистика работают автоматически без ключей',
+        'Public floors and stats work automatically without keys',
+      ),
+      guide: L(
+        'Публічні ончейн-флори та переходи на лоти Getgems працюють автоматично без ключів. Опціональний GraphQL ключ підвищує ліміт запитів.',
+        'Публичные ончейн-флоры и переходы на лоты Getgems работают автоматически без ключей. Опциональный GraphQL ключ повышает лимит запросов.',
+        'Public on-chain floors and Getgems listing links work automatically without keys. Optional GraphQL key increases rate limits.',
+      ),
+    },
+    {
+      key: 'mrkt',
+      name: 'MRKT',
+      field: 'mrkt_init_data' as const,
+      fieldLabel: L(
+        'MRKT Telegram initData (автооновлюється через MTProto)',
+        'MRKT Telegram initData (автообновляется через MTProto)',
+        'MRKT Telegram initData (auto-refreshed via MTProto)',
+      ),
+      fee: '4%',
+      desc: L(
+        'Живі лоти, флори 135 колекцій та прямі переходи у @mrkt',
+        'Живые лоты, флоры 135 коллекций и прямые переходы в @mrkt',
+        'Live listings, floors for 135 collections & direct links in @mrkt',
+      ),
+      guide: L(
+        'Оновлюється автоматично через Telethon MTProto (TG_API_ID + TG_API_HASH) кожні 30 хв або вручну через поле нижче.',
+        'Обновляется автоматически через Telethon MTProto (TG_API_ID + TG_API_HASH) каждые 30 мин или вручную через поле ниже.',
+        'Auto-refreshed via Telethon MTProto (TG_API_ID + TG_API_HASH) every 30 min, or enter manually below.',
+      ),
+    },
+    {
+      key: 'tonnel',
+      name: 'Tonnel',
+      field: 'tonnel_init_data' as const,
+      fieldLabel: L(
+        'Tonnel Network initData (автооновлюється через MTProto)',
+        'Tonnel Network initData (автообновляется через MTProto)',
+        'Tonnel Network initData (auto-refreshed via MTProto)',
+      ),
+      fee: '2.5%',
+      desc: L(
+        'Живі лоти, флори та прямі переходи у @tonnel_network_bot',
+        'Живые лоты, флоры и прямые переходы в @tonnel_network_bot',
+        'Live listings, floors & direct links in @tonnel_network_bot',
+      ),
+      guide: L(
+        'Оновлюється автоматично через Telethon MTProto (TG_API_ID + TG_API_HASH) кожні 30 хв після 1-разового входу сесії або вручну нижче.',
+        'Обновляется автоматически через Telethon MTProto (TG_API_ID + TG_API_HASH) каждые 30 мин после одноразового входа сессии или вручную ниже.',
+        'Auto-refreshed via Telethon MTProto (TG_API_ID + TG_API_HASH) every 30 min after one-time session login, or manually below.',
+      ),
+    },
+    {
+      key: 'fragment',
+      name: 'Fragment & Telegram NFT',
+      field: null,
+      fieldLabel: '',
+      fee: '5%',
+      desc: L(
+        'Підключено автоматично без ключів (прямий парсинг колекцій, номерів та прямі переходи t.me/nft/...)',
+        'Подключено автоматически без ключей (прямой парсинг коллекций, номеров и прямые переходы t.me/nft/...)',
+        'Connected automatically without keys (direct parsing of collections, numbers & t.me/nft/... links)',
+      ),
+      guide: '',
+    },
+  ];
+}
 
-function resizeImageToDataUrl(file: File, maxSize = 256): Promise<string> {
+function resizeImageToDataUrl(
+  file: File,
+  maxSize = 256,
+  L: (ua: string, ru: string, en: string) => string = (ua) => ua,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Не вдалося прочитати файл'));
+    reader.onerror = () =>
+      reject(new Error(L('Не вдалося прочитати файл', 'Не удалось прочитать файл', 'Failed to read file')));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => reject(new Error('Некоректне зображення'));
+      img.onerror = () =>
+        reject(new Error(L('Некоректне зображення', 'Некорректное изображение', 'Invalid image')));
       img.onload = () => {
         const canvas = document.createElement('canvas');
         const scale = Math.min(1, maxSize / Math.max(img.width || 1, img.height || 1));
@@ -136,7 +188,7 @@ function resizeImageToDataUrl(file: File, maxSize = 256): Promise<string> {
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
-          reject(new Error('Canvas недоступний'));
+          reject(new Error(L('Canvas недоступний', 'Canvas недоступен', 'Canvas unavailable')));
           return;
         }
         ctx.drawImage(img, 0, 0, w, h);
@@ -156,6 +208,8 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
   onNotify,
 }) => {
   const { lang, setLang, t } = useI18n();
+  const L = (ua: string, ru: string, en: string) => (lang === 'en' ? en : lang === 'ru' ? ru : ua);
+  const marketDefinitions = getMarketDefinitions(L);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -221,13 +275,15 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await resizeImageToDataUrl(file, 256);
+      const dataUrl = await resizeImageToDataUrl(file, 256, L);
       setEditPhoto(dataUrl);
       setAvatarErr(false);
     } catch (err) {
       onNotify(
-        'Не вдалося обробити фото',
-        err instanceof Error ? err.message : 'Спробуйте інше зображення',
+        L('Не вдалося обробити фото', 'Не удалось обработать фото', 'Failed to process photo'),
+        err instanceof Error
+          ? err.message
+          : L('Спробуйте інше зображення', 'Попробуйте другое изображение', 'Try another image'),
         'error',
       );
     }
@@ -254,7 +310,11 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
       saveStoredUserProfile(updatedUser);
       onUserSynced(updatedUser);
       setShowProfileSheet(false);
-      onNotify('Профіль збережено', `${cleanName} (@${cleanUser})`, 'success');
+      onNotify(
+        L('Профіль збережено', 'Профиль сохранён', 'Profile saved'),
+        `${cleanName} (@${cleanUser})`,
+        'success',
+      );
     } catch {
       const fallbackUser: UserProfile = {
         tg_user_id: userProfile?.tg_user_id || 'owner',
@@ -265,7 +325,11 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
       saveStoredUserProfile(fallbackUser);
       onUserSynced(fallbackUser);
       setShowProfileSheet(false);
-      onNotify('Профіль збережено', `${cleanName} (@${cleanUser})`, 'success');
+      onNotify(
+        L('Профіль збережено', 'Профиль сохранён', 'Profile saved'),
+        `${cleanName} (@${cleanUser})`,
+        'success',
+      );
     } finally {
       setSavingProfile(false);
     }
@@ -310,14 +374,18 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
       savePersistedUserPrefs(next);
       await onSettingsSaved();
       onNotify(
-        'Налаштування збережено',
+        L('Налаштування збережено', 'Настройки сохранены', 'Settings saved'),
         settings.dry_run
-          ? 'Активний безпечний DRY-RUN режим'
-          : 'Увага: LIVE-режим торгівлі активовано!',
+          ? L('Активний безпечний DRY-RUN режим', 'Активен безопасный DRY-RUN режим', 'Safe DRY-RUN mode is active')
+          : L('Увага: LIVE-режим торгівлі активовано!', 'Внимание: LIVE-режим торговли активирован!', 'Warning: LIVE trading mode activated!'),
         'success',
       );
     } catch (err) {
-      onNotify('Помилка збереження', err instanceof Error ? err.message : '', 'error');
+      onNotify(
+        L('Помилка збереження', 'Ошибка сохранения', 'Failed to save'),
+        err instanceof Error ? err.message : '',
+        'error',
+      );
     } finally {
       setSaving(false);
     }
@@ -329,14 +397,22 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
     try {
       const res = await api.testTelegram();
       onNotify(
-        res.ok ? 'Telegram Бот на зв’язку!' : 'Telegram Бот не налаштований',
+        res.ok
+          ? L('Telegram Бот на зв’язку!', 'Telegram Бот на связи!', 'Telegram Bot is online!')
+          : L('Telegram Бот не налаштований', 'Telegram Бот не настроен', 'Telegram Bot not configured'),
         res.message ||
           res.detail ||
-          (res.ok ? 'Тестове повідомлення доставлено' : 'Перевірте токен і Chat ID'),
+          (res.ok
+            ? L('Тестове повідомлення доставлено', 'Тестовое сообщение доставлено', 'Test message delivered')
+            : L('Перевірте токен і Chat ID', 'Проверьте токен и Chat ID', 'Check your token and Chat ID')),
         res.ok ? 'success' : 'warning',
       );
     } catch (err) {
-      onNotify('Помилка перевірки ТГ', err instanceof Error ? err.message : '', 'error');
+      onNotify(
+        L('Помилка перевірки ТГ', 'Ошибка проверки ТГ', 'Telegram check failed'),
+        err instanceof Error ? err.message : '',
+        'error',
+      );
     } finally {
       setTestingTg(false);
     }
@@ -349,7 +425,11 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
       wallet_address: 'UQD9x7mK2pL8vN4qR6wT3yB5cF1hJ0sA8eG7uP2zX9kM4nW',
       wallet_balance_ton: prev.wallet_balance_ton || 248.6,
     }));
-    onNotify('Демо-гаманець підключено', 'Натисніть «Зберегти налаштування» нижче', 'info');
+    onNotify(
+      L('Демо-гаманець підключено', 'Демо-кошелёк подключён', 'Demo wallet connected'),
+      L('Натисніть «Зберегти налаштування» нижче', 'Нажмите «Сохранить настройки» ниже', 'Click "Save settings" below'),
+      'info',
+    );
   };
 
   const disconnectWallet = () => {
@@ -376,7 +456,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
         cls: 'bg-[#E8F5FE] text-[#0077C8] border-[#BAE3FC]',
       };
     }
-    const keyField = MARKET_DEFINITIONS.find((m) => m.key === marketKey)?.field;
+    const keyField = marketDefinitions.find((m) => m.key === marketKey)?.field;
     const hasKey = Boolean(keyField && settings[keyField]);
     if (hasKey) {
       return {
@@ -662,7 +742,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
             </div>
 
             <div className="space-y-2">
-              {MARKET_DEFINITIONS.map((m) => {
+              {marketDefinitions.map((m) => {
                 const meta = getMarketMeta(m.key);
                 const badge = getMarketStatusBadge(m.key);
                 const isOpen = expandedMarket === m.key;
@@ -722,7 +802,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                           onChange={(e) =>
                             setSettings({ ...settings, [m.field]: e.target.value })
                           }
-                          placeholder="Вставте ключ або tgWebAppData..."
+                          placeholder={L('Вставте ключ або tgWebAppData...', 'Вставьте ключ или tgWebAppData...', 'Paste key or tgWebAppData...')}
                           className="w-full h-9 px-2.5 rounded-lg bg-[#F4F7FB] border border-[#E2E8F0] text-xs font-mono focus:outline-none focus:border-[#0098EA]"
                         />
                       </div>
@@ -782,7 +862,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
                   settings.mistake_sniper_enabled !== false ? 'bg-[#0098EA]' : 'bg-[#CBD5E1]'
                 }`}
-                aria-label="Увімкнути ловець помилок"
+                aria-label={L('Увімкнути ловець помилок', 'Включить ловец ошибок', 'Toggle Mistake Sniper')}
               >
                 <span
                   className={`block w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
@@ -854,7 +934,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                   onChange={(e) =>
                     setSettings({ ...settings, gemini_api_key: e.target.value })
                   }
-                  placeholder="AIzaSy... (опціонально)"
+                  placeholder={L('AIzaSy... (опціонально)', 'AIzaSy... (опционально)', 'AIzaSy... (optional)')}
                   className="w-full h-9 px-3 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] font-mono text-[11.5px] focus:outline-none focus:border-[#0098EA]"
                 />
               </div>
@@ -866,7 +946,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                   onChange={(e) =>
                     setSettings({ ...settings, openai_api_key: e.target.value })
                   }
-                  placeholder="sk-... (опціонально)"
+                  placeholder={L('sk-... (опціонально)', 'sk-... (опционально)', 'sk-... (optional)')}
                   className="w-full h-9 px-3 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] font-mono text-[11.5px] focus:outline-none focus:border-[#0098EA]"
                 />
               </div>
@@ -912,7 +992,7 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                     onChange={(e) =>
                       setSettings({ ...settings, tg_admin_chat_id: e.target.value })
                     }
-                    placeholder="Ваш Telegram ID"
+                    placeholder={L('Ваш Telegram ID', 'Ваш Telegram ID', 'Your Telegram ID')}
                     className="w-full h-9 px-3 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] font-mono text-[11.5px] focus:outline-none focus:border-[#0098EA]"
                   />
                 </div>
@@ -1091,12 +1171,12 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 onNotify(t('markets.ref_copied'), link, 'success');
                 window.setTimeout(() => setRefCopied(false), 2400);
               } catch {
-                onNotify('Error', link, 'warning');
+                onNotify(L('Помилка копіювання', 'Ошибка копирования', 'Copy failed'), link, 'warning');
               }
             }}
-            className="h-10 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+            className="h-10 rounded-xl ton-btn-primary text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            {refCopied ? <Check className="w-4 h-4 text-[#0098EA]" /> : <Copy className="w-4 h-4 text-[#0098EA]" />}
+            {refCopied ? <Check className="w-4 h-4 text-white" /> : <Copy className="w-4 h-4 text-white" />}
             <span>{refCopied ? t('markets.ref_copied') : t('markets.ref_copy')}</span>
           </button>
 
@@ -1114,9 +1194,9 @@ export const MarketsPage: React.FC<MarketsPageProps> = ({
                 `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(shareTxt)}`,
               );
             }}
-            className="h-10 rounded-xl ton-btn-primary text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+            className="h-10 rounded-xl ton-btn-primary text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <Share2 className="w-4 h-4" />
+            <Share2 className="w-4 h-4 text-white" />
             <span>{t('markets.ref_share')}</span>
           </button>
         </div>

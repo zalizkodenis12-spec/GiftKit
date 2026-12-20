@@ -40,7 +40,8 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
   onReload,
   onNotify,
 }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const L = (ua: string, ru: string, en: string) => (lang === 'en' ? en : lang === 'ru' ? ru : ua);
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
@@ -86,7 +87,7 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
         best_sell_market: item.best_sell_market,
         best_sell_price: item.best_sell_price,
         verdict: 'FAIR',
-        verdict_label: 'Збережено в портфелі',
+        verdict_label: L('Збережено в портфелі', 'Сохранено в портфеле', 'Saved in portfolio'),
         listed_at: new Date().toISOString(),
         attributes: [],
         market_prices: [],
@@ -105,9 +106,17 @@ export const PortfolioPage: React.FC<PortfolioPageProps> = ({
     try {
       await api.deletePortfolioItem(item.id);
       await onReload();
-      onNotify('Видалено з портфеля', `${item.collection_name} #${item.number}`, 'info');
+      onNotify(
+        L('Видалено з портфеля', 'Удалено из портфеля', 'Removed from portfolio'),
+        `${item.collection_name} #${item.number}`,
+        'info',
+      );
     } catch (err) {
-      onNotify('Помилка видалення', err instanceof Error ? err.message : '', 'error');
+      onNotify(
+        L('Помилка видалення', 'Ошибка удаления', 'Delete failed'),
+        err instanceof Error ? err.message : '',
+        'error',
+      );
     } finally {
       setDeletingId(null);
     }

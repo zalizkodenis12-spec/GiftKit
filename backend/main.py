@@ -6,6 +6,7 @@ import asyncio
 import base64
 import html as html_lib
 import json
+import os
 import re
 import sys
 import types
@@ -520,15 +521,18 @@ async def get_opengraph_gift_share(short_name: str, number: int) -> HTMLResponse
         logger.debug(f"OG share metadata lookup skipped for {clean_short}: {exc}")
 
     og_title = f"{col_name} #{number} · GiftKit"
-    og_desc = f"Флор: {floor_str} TON · Перевірити Fair Value, монохром та двійників 1:1 у GiftKit"
+    og_desc = f"Floor: {floor_str} TON · Fair Value, Monochrome & 1:1 Twins in GiftKit"
     gift_slug = f"{clean_short}_{number}"
-    redirect_url = f"/?gift={urllib.parse.quote(gift_slug)}"
+    bot_username = (os.getenv("TG_BOT_USERNAME", "GiftKit_bot") or "GiftKit_bot").strip().lstrip("@") or "GiftKit_bot"
+    tg_miniapp_url = f"https://t.me/{bot_username}?startapp=gift_{urllib.parse.quote(gift_slug)}"
+    web_fallback_url = f"/?gift={urllib.parse.quote(gift_slug)}"
 
     esc_title = html_lib.escape(og_title, quote=True)
     esc_desc = html_lib.escape(og_desc, quote=True)
     esc_photo = html_lib.escape(photo_url, quote=True)
-    esc_redirect = html_lib.escape(redirect_url, quote=True)
-    js_slug = json.dumps(gift_slug)
+    esc_tg_url = html_lib.escape(tg_miniapp_url, quote=True)
+    esc_web_url = html_lib.escape(web_fallback_url, quote=True)
+    js_tg_url = json.dumps(tg_miniapp_url)
 
     page_html = f"""<!DOCTYPE html>
 <html lang="uk">
@@ -545,13 +549,15 @@ async def get_opengraph_gift_share(short_name: str, number: int) -> HTMLResponse
   <meta name="twitter:title" content="{esc_title}" />
   <meta name="twitter:description" content="{esc_desc}" />
   <meta name="twitter:image" content="{esc_photo}" />
-  <meta http-equiv="refresh" content="0;url={esc_redirect}" />
-  <script>window.location.replace("/?gift=" + encodeURIComponent({js_slug}));</script>
+  <meta http-equiv="refresh" content="0;url={esc_tg_url}" />
+  <script>window.location.replace({js_tg_url});</script>
 </head>
-<body style="background:#0B0E14;color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;">
-  <div style="text-align:center;padding:24px;">
-    <p style="margin:0 0 12px;font-size:16px;font-weight:600;">{esc_title}</p>
-    <a href="{esc_redirect}" style="color:#38BDF8;text-decoration:none;font-size:14px;">Відкрити у GiftKit →</a>
+<body style="background:#F4F7FB;color:#0B1120;font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;">
+  <div style="text-align:center;padding:28px 24px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:20px;max-width:340px;width:90%;box-shadow:0 8px 24px rgba(15,23,42,0.06);">
+    <img src="{esc_photo}" alt="{esc_title}" style="width:120px;height:120px;border-radius:16px;object-fit:cover;margin-bottom:14px;" />
+    <p style="margin:0 0 16px;font-size:16px;font-weight:700;color:#0B1120;">{esc_title}</p>
+    <a href="{esc_tg_url}" style="display:block;background:#0098EA;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:12px 16px;border-radius:12px;margin-bottom:10px;">Open in Telegram · GiftKit</a>
+    <a href="{esc_web_url}" style="display:inline-block;color:#64748B;text-decoration:none;font-size:12px;font-weight:500;">Open Web Version</a>
   </div>
 </body>
 </html>"""

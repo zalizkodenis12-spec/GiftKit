@@ -868,3 +868,71 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
 export function useI18n(): I18nContextValue {
   return useContext(I18nContext);
 }
+
+const DYNAMIC_PHRASES: Array<[RegExp, string, string]> = [
+  // Verdicts
+  [/Вигідна угода/gi, 'Выгодная сделка', 'Good deal'],
+  [/Супер-угода/gi, 'Супер-сделка', 'Gem'],
+  [/Супер фліп/gi, 'Супер флип', 'Super flip'],
+  [/Справедлива ціна/gi, 'Справедливая цена', 'Fair price'],
+  [/Переоцінено/gi, 'Переоценено', 'Overpriced'],
+  [/Оверпрайс/gi, 'Оверпрайс', 'Overpriced'],
+  [/Вигідно/gi, 'Выгодно', 'Good deal'],
+  [/Ризик/gi, 'Риск', 'Risk'],
+  [/^Ринок$/gi, 'Рынок', 'Market'],
+  [/^Гем$/gi, 'Гем', 'Gem'],
+
+  // Visual tags & harmony
+  [/Топ візуал/gi, 'Топ визуал', 'Top visual'],
+  [/Стильний/gi, 'Стильный', 'Stylish'],
+  [/Стандарт/gi, 'Стандарт', 'Standard'],
+  [/Візуальний шум/gi, 'Визуальный шум', 'Visual noise'],
+  [/Чорний \+ Золото/gi, 'Чёрный + Золото', 'Black + Gold'],
+  [/Рідкісне комбо/gi, 'Редкое комбо', 'Rare combo'],
+  [/Рідкісна іконка/gi, 'Редкая иконка', 'Rare symbol'],
+  [/Монохром/gi, 'Монохром', 'Monochrome'],
+
+  // Overpay warning & demand
+  [/Увага:\s*переплата/gi, 'Внимание: переплата', 'Warning: overpay'],
+  [/до флор[ау] моделі/gi, 'к флору модели', 'above model floor'],
+  [/за монохром/gi, 'за монохром', 'for monochrome'],
+  [/продаж може зайняти/gi, 'продажа может занять', 'sale may take'],
+  [/Високий попит/gi, 'Высокий спрос', 'High demand'],
+  [/Середній попит/gi, 'Средний спрос', 'Medium demand'],
+  [/Низький попит/gi, 'Низкий спрос', 'Low demand'],
+  [/Гарячий попит/gi, 'Горячий спрос', 'Hot demand'],
+  [/У тренді/gi, 'В тренде', 'Trending'],
+
+  // Resale speed tiers
+  [/Швидкий продаж/gi, 'Быстрая продажа', 'Fast flip'],
+  [/Ринкова ціна/gi, 'Рыночная цена', 'Market price'],
+  [/З націнкою/gi, 'С наценкой', 'With markup'],
+  [/Максимум/gi, 'Максимум', 'Max target'],
+
+  // Time ago
+  [/щойно/gi, 'только что', 'just now'],
+  [/нещодавно/gi, 'недавно', 'recently'],
+  [/хв тому/gi, 'мин назад', 'm ago'],
+  [/год тому/gi, 'ч назад', 'h ago'],
+  [/дн тому/gi, 'дн назад', 'd ago'],
+
+  // Time units (word-boundary safe for Cyrillic)
+  [/днів/gi, 'дней', 'days'],
+  [/дні/gi, 'дня', 'days'],
+  [/день/gi, 'день', 'day'],
+  [/(^|[\s\d\-~–—])год(?=$|[\s.,!?;:)])/gi, '$1ч', '$1h'],
+  [/(^|[\s\d\-~–—])хв(?=$|[\s.,!?;:)])/gi, '$1мин', '$1m'],
+];
+
+export function translateDynamicLabel(
+  raw: string | null | undefined,
+  lang: Lang,
+): string {
+  if (!raw) return '';
+  if (lang === 'ua') return raw;
+  let out = raw;
+  for (const [pattern, ru, en] of DYNAMIC_PHRASES) {
+    out = out.replace(pattern, lang === 'en' ? en : ru);
+  }
+  return out;
+}

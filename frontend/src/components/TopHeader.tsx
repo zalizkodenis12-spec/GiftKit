@@ -85,7 +85,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onChangeTab,
   onNotify,
 }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const L = (ua: string, ru: string, en: string) => (lang === 'en' ? en : lang === 'ru' ? ru : ua);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState<boolean>(() => isStandaloneMode());
   const [showIosGuide, setShowIosGuide] = useState<boolean>(false);
@@ -107,7 +108,11 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
       setInstalled(true);
       setDeferredPrompt(null);
       setShowIosGuide(false);
-      onNotify('GiftKit встановлено', 'Додаток доступний з головного екрану', 'success');
+      onNotify(
+        L('GiftKit встановлено', 'GiftKit установлен', 'GiftKit installed'),
+        L('Додаток доступний з головного екрану', 'Приложение доступно с главного экрана', 'App is available from your home screen'),
+        'success',
+      );
     };
 
     // If opened from Telegram Mini App with ?install=1 in Safari/Chrome, show install guide immediately
@@ -178,8 +183,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
     }
 
     onNotify(
-      'Встановлення GiftKit',
-      'Натисніть меню браузера (три крапки) -> «Встановити додаток»',
+      L('Встановлення GiftKit', 'Установка GiftKit', 'Install GiftKit'),
+      L(
+        'Натисніть меню браузера (три крапки) -> «Встановити додаток»',
+        'Нажмите меню браузера (три точки) -> «Установить приложение»',
+        'Tap the browser menu (three dots) -> "Install app"',
+      ),
       'info',
     );
   };

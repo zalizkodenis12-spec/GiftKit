@@ -32,7 +32,7 @@ import {
 } from '../utils/format';
 import { NftCard } from '../components/NftCard';
 import { NftImage } from '../components/NftImage';
-import { useI18n } from '../i18n';
+import { translateDynamicLabel, useI18n } from '../i18n';
 
 export interface TwinsSeed {
   query: string;
@@ -97,7 +97,11 @@ export const SniperPage: React.FC<SniperPageProps> = ({
   onSelectListing,
   onNotify,
 }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const L = useCallback(
+    (ua: string, ru: string, en: string) => (lang === 'en' ? en : lang === 'ru' ? ru : ua),
+    [lang],
+  );
   const [subTab, setSubTab] = useState<SubTab>(() => (initialTwinsSeed ? 'twins' : 'rules'));
 
   // Data
@@ -176,7 +180,11 @@ export const SniperPage: React.FC<SniperPageProps> = ({
     ) => {
       const q = (params.query || '').trim();
       if (!q && !params.collection && !params.model) {
-        onNotify('Введіть подарунок для пошуку', 'Посилання, назва + номер або модель', 'warning');
+        onNotify(
+          L('Введіть подарунок для пошуку', 'Введите подарок для поиска', 'Enter a gift to search'),
+          L('Посилання, назва + номер або модель', 'Ссылка, название + номер или модель', 'Link, name + number, or model'),
+          'warning',
+        );
         return;
       }
       setTwinsLoading(true);
@@ -195,14 +203,18 @@ export const SniperPage: React.FC<SniperPageProps> = ({
         const msg =
           err instanceof Error
             ? err.message
-            : 'Не вдалося знайти подарунок або двійників. Спробуйте інший запит.';
+            : L(
+                'Не вдалося знайти подарунок або двійників. Спробуйте інший запит.',
+                'Не удалось найти подарок или двойников. Попробуйте другой запрос.',
+                'Could not find the gift or twins. Try another query.',
+              );
         setTwinsError(msg);
         setTwinsResult(null);
       } finally {
         setTwinsLoading(false);
       }
     },
-    [onNotify, twinsSort],
+    [L, onNotify, twinsSort],
   );
 
   useEffect(() => {
@@ -246,7 +258,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
         ),
       );
       onNotify(
-        next ? 'Правило активовано' : 'Правило призупинено',
+        next
+          ? L('Правило активовано', 'Правило активировано', 'Rule enabled')
+          : L('Правило призупинено', 'Правило приостановлено', 'Rule paused'),
         rule.name,
         next ? 'success' : 'info',
       );
@@ -254,7 +268,11 @@ export const SniperPage: React.FC<SniperPageProps> = ({
       setRules((prev) =>
         prev.map((r) => (String(r.id) === String(rule.id) ? { ...r, enabled: !next } : r)),
       );
-      onNotify('Помилка оновлення правила', undefined, 'error');
+      onNotify(
+        L('Помилка оновлення правила', 'Ошибка обновления правила', 'Failed to update rule'),
+        undefined,
+        'error',
+      );
     }
   };
 
@@ -263,16 +281,20 @@ export const SniperPage: React.FC<SniperPageProps> = ({
     try {
       await api.deleteSniperRule(rule.id);
       setRules((prev) => prev.filter((r) => String(r.id) !== String(rule.id)));
-      onNotify('Правило видалено', rule.name, 'info');
+      onNotify(L('Правило видалено', 'Правило удалено', 'Rule deleted'), rule.name, 'info');
     } catch (err) {
-      onNotify('Не вдалося видалити правило', err instanceof Error ? err.message : '', 'error');
+      onNotify(
+        L('Не вдалося видалити правило', 'Не удалось удалить правило', 'Failed to delete rule'),
+        err instanceof Error ? err.message : '',
+        'error',
+      );
     }
   };
 
   const handleCreateRule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ruleForm.name.trim()) {
-      onNotify('Вкажіть назву правила', undefined, 'warning');
+      onNotify(L('Вкажіть назву правила', 'Укажите название правила', 'Enter a rule name'), undefined, 'warning');
       return;
     }
     setSavingRule(true);
@@ -304,9 +326,17 @@ export const SniperPage: React.FC<SniperPageProps> = ({
         mode: 'alert',
         enabled: true,
       });
-      onNotify('Нове правило створено', 'Снайпер почав моніторинг маркетів', 'success');
+      onNotify(
+        L('Нове правило створено', 'Новое правило создано', 'New rule created'),
+        L('Снайпер почав моніторинг маркетів', 'Снайпер начал мониторинг маркетов', 'Sniper started monitoring markets'),
+        'success',
+      );
     } catch (err) {
-      onNotify('Помилка створення правила', err instanceof Error ? err.message : '', 'error');
+      onNotify(
+        L('Помилка створення правила', 'Ошибка создания правила', 'Failed to create rule'),
+        err instanceof Error ? err.message : '',
+        'error',
+      );
     } finally {
       setSavingRule(false);
     }
@@ -329,9 +359,17 @@ export const SniperPage: React.FC<SniperPageProps> = ({
       const offersRes = await api.getOffers();
       setOffers(offersRes.offers || []);
       setRadar(offersRes.radar || []);
-      onNotify('Радар оферів оновлено', 'Актуальні Bid-Ask спреди завантажено', 'info');
+      onNotify(
+        L('Радар оферів оновлено', 'Радар офферов обновлен', 'Offer radar refreshed'),
+        L('Актуальні Bid-Ask спреди завантажено', 'Актуальные Bid-Ask спреды загружены', 'Latest Bid-Ask spreads loaded'),
+        'info',
+      );
     } catch {
-      onNotify('Не вдалося оновити радар', undefined, 'error');
+      onNotify(
+        L('Не вдалося оновити радар', 'Не удалось обновить радар', 'Failed to refresh radar'),
+        undefined,
+        'error',
+      );
     } finally {
       setRefreshingRadar(false);
     }
@@ -350,7 +388,11 @@ export const SniperPage: React.FC<SniperPageProps> = ({
         onSelectListing(res.item);
       }
     } catch {
-      onNotify('Не вдалося завантажити деталі лота', item.collection_name, 'warning');
+      onNotify(
+        L('Не вдалося завантажити деталі лота', 'Не удалось загрузить детали лота', 'Failed to load listing details'),
+        item.collection_name,
+        'warning',
+      );
     }
   };
 
@@ -387,12 +429,16 @@ export const SniperPage: React.FC<SniperPageProps> = ({
       setOfferTarget(null);
       await loadAll();
       onNotify(
-        'Офер розміщено!',
+        L('Офер розміщено!', 'Оффер размещен!', 'Offer placed!'),
         `${offerTarget.collection_name} · ${offerBid} TON`,
         'success',
       );
     } catch (err) {
-      onNotify('Помилка розміщення офера', err instanceof Error ? err.message : '', 'error');
+      onNotify(
+        L('Помилка розміщення офера', 'Ошибка размещения оффера', 'Failed to place offer'),
+        err instanceof Error ? err.message : '',
+        'error',
+      );
     } finally {
       setSavingOffer(false);
     }
@@ -404,12 +450,16 @@ export const SniperPage: React.FC<SniperPageProps> = ({
       const res = await api.outbidOffer(offer.id, 0.1);
       await loadAll();
       onNotify(
-        'Ставку підвищено на +0.1 TON',
+        L('Ставку підвищено на +0.1 TON', 'Ставка повышена на +0.1 TON', 'Bid increased by +0.1 TON'),
         res.message || `${offer.collection_name}`,
         'success',
       );
     } catch (err) {
-      onNotify('Не вдалося перебити офер', err instanceof Error ? err.message : '', 'error');
+      onNotify(
+        L('Не вдалося перебити офер', 'Не удалось перебить оффер', 'Failed to outbid offer'),
+        err instanceof Error ? err.message : '',
+        'error',
+      );
     }
   };
 
@@ -418,9 +468,13 @@ export const SniperPage: React.FC<SniperPageProps> = ({
     try {
       await api.deleteOffer(offer.id);
       setOffers((prev) => prev.filter((o) => o.id !== offer.id));
-      onNotify('Офер скасовано', offer.collection_name, 'info');
+      onNotify(L('Офер скасовано', 'Оффер отменен', 'Offer cancelled'), offer.collection_name, 'info');
     } catch (err) {
-      onNotify('Помилка скасування', err instanceof Error ? err.message : '', 'error');
+      onNotify(
+        L('Помилка скасування', 'Ошибка отмены', 'Failed to cancel'),
+        err instanceof Error ? err.message : '',
+        'error',
+      );
     }
   };
 
@@ -565,13 +619,19 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                           </span>
                         </div>
                         <p className="text-[11.5px] font-semibold text-[#334155] mt-1">
-                          {rule.collection_name || 'Всі колекції'}
-                          {rule.model_filter ? ` · Модель: ${rule.model_filter}` : ''}
-                          {rule.backdrop_filter ? ` · Фон: ${rule.backdrop_filter}` : ''}
+                          {!rule.collection_name || rule.collection_name === 'Всі колекції'
+                            ? L('Всі колекції', 'Все коллекции', 'All collections')
+                            : rule.collection_name}
+                          {rule.model_filter
+                            ? ` · ${L('Модель', 'Модель', 'Model')}: ${rule.model_filter}`
+                            : ''}
+                          {rule.backdrop_filter
+                            ? ` · ${L('Фон', 'Фон', 'Backdrop')}: ${rule.backdrop_filter}`
+                            : ''}
                         </p>
                         {rule.monochrome_only && (
                           <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-[#0B1120] text-white text-[10px] font-bold">
-                            Тільки Монохром
+                            {t('sniper.monochrome_only')}
                           </span>
                         )}
                       </div>
@@ -595,17 +655,17 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                     {/* Conditions Row */}
                     <div className="flex flex-wrap items-center gap-1.5 mt-2.5 text-[10.5px] tabular-nums">
                       <span className="px-2 py-0.5 rounded-lg bg-[#E8F5FE] text-[#0077C8] border border-[#BAE3FC] font-bold">
-                        Дисконт ≥ {rule.min_discount_percent}%
+                        {L('Дисконт', 'Дисконт', 'Discount')} ≥ {rule.min_discount_percent}%
                       </span>
                       {rule.max_price && (
                         <span className="px-2 py-0.5 rounded-lg bg-[#F8FAFC] text-[#0B1120] font-bold border border-[#E2E8F0]">
-                          До {formatTon(rule.max_price, 1)} TON
+                          {L('До', 'До', 'Max')} {formatTon(rule.max_price, 1)} TON
                         </span>
                       )}
                       {rule.rare_combo_only && (
                         <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg bg-[#E8F5FE] text-[#0077C8] font-bold border border-[#BAE3FC]">
                           <Sparkles className="w-3 h-3" />
-                          Тільки Комбо
+                          {t('sniper.combo_only')}
                         </span>
                       )}
                     </div>
@@ -632,7 +692,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                       type="button"
                       onClick={() => handleDeleteRule(rule)}
                       className="p-1.5 rounded-lg text-[#64748B] hover:text-[#DC2626] hover:bg-[#FEF2F2] transition-colors cursor-pointer"
-                      title="Видалити правило"
+                      title={L('Видалити правило', 'Удалить правило', 'Delete rule')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -692,11 +752,11 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                               </span>
                             </div>
                             <p className="text-[11px] text-[#64748B] tabular-nums">
-                              Ваш офер:{' '}
+                              {L('Ваш офер', 'Ваш оффер', 'Your offer')}:{' '}
                               <strong className="text-[#0098EA]">
                                 {formatTon(offer.bid_price)} TON
                               </strong>{' '}
-                              · Макс: {formatTon(offer.max_bid)} TON
+                              · {L('Макс', 'Макс', 'Max')}: {formatTon(offer.max_bid)} TON
                             </p>
                           </div>
                         </div>
@@ -815,17 +875,17 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                           ) : null}
                         </p>
                         <div className="flex items-center gap-1.5 text-[10.5px] text-[#64748B] tabular-nums mt-0.5 flex-wrap">
-                          <span>Флор: {formatTon(item.floor_price)}</span>
+                          <span>{L('Флор', 'Флор', 'Floor')}: {formatTon(item.floor_price)}</span>
                           <span>·</span>
-                          <span>Офер: {formatTon(item.best_offer)}</span>
+                          <span>{L('Офер', 'Оффер', 'Offer')}: {formatTon(item.best_offer)}</span>
                           <span>·</span>
                           <span className="text-[#0077C8] font-bold">
-                            Рек: {formatTon(suggestedBid)}
+                            {L('Рек', 'Рек', 'Rec')}: {formatTon(suggestedBid)}
                           </span>
                         </div>
                         <div className="flex items-center gap-1 mt-1 flex-wrap">
                           <span className="inline-block px-1.5 py-0.5 rounded bg-[#E8F5FE] text-[#0077C8] border border-[#BAE3FC] text-[10px] font-extrabold tabular-nums">
-                            Спред {spreadPct.toFixed(1)}% · Лікв. {item.liquidity_score}
+                            {L('Спред', 'Спред', 'Spread')} {spreadPct.toFixed(1)}% · {L('Лікв.', 'Ликв.', 'Liq.')} {item.liquidity_score}
                           </span>
                           {typeof estProfit === 'number' && estProfit > 0 && (
                             <span className="inline-block px-1.5 py-0.5 rounded bg-[#F0F8FF] text-[#0098EA] border border-[#BAE3FC] text-[10px] font-extrabold tabular-nums">
@@ -861,7 +921,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
           <section className="ton-card rounded-2xl p-3.5 sm:p-4 space-y-2.5">
             <h2 className="font-display text-[15px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
               <Copy className="w-4 h-4 text-[#0098EA]" />
-              Пошук двійників 1:1 по вигляду
+              {L('Пошук двійника 1 в 1 по вигляду', 'Поиск двойника 1 в 1 по виду', '1:1 Visual Twins Finder')}
             </h2>
 
             <form
@@ -878,7 +938,11 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                   type="text"
                   value={twinsQuery}
                   onChange={(e) => setTwinsQuery(e.target.value)}
-                  placeholder="Посилання, назва #номер або модель..."
+                  placeholder={L(
+                    'Посилання, назва #номер або модель...',
+                    'Ссылка, название #номер или модель...',
+                    'Link, name #number or model...',
+                  )}
                   className="w-full h-10 pl-9 pr-8 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] focus:border-[#0098EA] focus:bg-white text-xs font-semibold text-[#0B1120] placeholder:text-[#94A3B8] focus:outline-none transition-colors"
                 />
                 {twinsQuery && (
@@ -886,7 +950,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                     type="button"
                     onClick={() => setTwinsQuery('')}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#334155] cursor-pointer"
-                    aria-label="Очистити"
+                    aria-label={L('Очистити', 'Очистить', 'Clear')}
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -900,12 +964,12 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                 {twinsLoading ? (
                   <>
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Пошук...</span>
+                    <span>{L('Пошук...', 'Поиск...', 'Searching...')}</span>
                   </>
                 ) : (
                   <>
                     <Search className="w-3.5 h-3.5" />
-                    <span>Знайти</span>
+                    <span>{L('Знайти', 'Найти', 'Find')}</span>
                   </>
                 )}
               </button>
@@ -951,10 +1015,18 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                 <Copy className="w-5 h-5 text-[#0098EA]" />
               </div>
               <p className="text-sm font-extrabold text-[#0B1120]">
-                Знайдіть двійників будь-якого подарунка 1 в 1
+                {L(
+                  'Знайдіть двійників будь-якого подарунка 1 в 1',
+                  'Найдите двойников любого подарка 1 в 1',
+                  'Find 1:1 visual twins for any gift',
+                )}
               </p>
               <p className="text-xs text-[#64748B] leading-relaxed">
-                Введіть назву, номер, модель або посилання на NFT вище — GiftKit просканує Portals, MRKT, Tonnel, Getgems і Fragment, покаже попит та всі найсхожіші лоти по вигляду.
+                {L(
+                  'Введіть назву, номер, модель або посилання на NFT вище — GiftKit просканує Portals, MRKT, Tonnel, Getgems і Fragment, покаже попит та всі найсхожіші лоти по вигляду.',
+                  'Введите название, номер, модель или ссылку на NFT выше — GiftKit просканирует Portals, MRKT, Tonnel, Getgems и Fragment, покажет спрос и все самые похожие лоты по виду.',
+                  'Enter a gift name, number, model, or NFT link above — GiftKit scans Portals, MRKT, Tonnel, Getgems, and Fragment to show demand and the closest visual matches.',
+                )}
               </p>
             </div>
           )}
@@ -988,7 +1060,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="px-1.5 py-0.5 rounded-md bg-[#0098EA] text-white text-[9.5px] font-extrabold">
-                        ОРИГІНАЛ
+                        {L('ОРИГІНАЛ', 'ОРИГИНАЛ', 'ORIGINAL')}
                       </span>
                       <span className="text-[10.5px] font-bold text-[#64748B] tabular-nums">
                         {formatTon(twinsResult.target.price)} TON
@@ -1025,39 +1097,47 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <span className="text-xs font-extrabold text-[#0B1120] inline-flex items-center gap-1.5">
                       <TrendingUp className="w-3.5 h-3.5 text-[#0098EA]" />
-                      Попит на цей вигляд
+                      {L('Попит на цей вигляд', 'Спрос на этот вид', 'Demand for this look')}
                     </span>
                     <div className="flex items-center gap-1.5">
                       <span className="px-2 py-0.5 rounded-lg bg-[#E8F5FE] text-[#0077C8] border border-[#BAE3FC] text-[10.5px] font-extrabold">
-                        {twinsResult.demand.demand_label}
+                        {translateDynamicLabel(twinsResult.demand.demand_label, lang)}
                       </span>
                       <span className="px-2 py-0.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] text-[10.5px] font-bold tabular-nums">
-                        {twinsResult.demand.sales_24h} прод/24г
+                        {twinsResult.demand.sales_24h} {L('прод/24г', 'прод/24ч', 'sales/24h')}
                       </span>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-4 gap-1.5 tabular-nums">
                     <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-2.5 py-1.5">
-                      <p className="text-[9.5px] font-bold text-[#64748B]">Двійників</p>
+                      <p className="text-[9.5px] font-bold text-[#64748B]">
+                        {L('Двійників', 'Двойников', 'Twins')}
+                      </p>
                       <p className="text-[13px] font-extrabold text-[#0B1120]">
                         {twinsResult.demand.total_twins}
                       </p>
                     </div>
                     <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-2.5 py-1.5">
-                      <p className="text-[9.5px] font-bold text-[#64748B]">Від (мін)</p>
+                      <p className="text-[9.5px] font-bold text-[#64748B]">
+                        {L('Від (мін)', 'От (мин)', 'Min price')}
+                      </p>
                       <p className="text-[13px] font-extrabold text-[#0098EA]">
                         {formatTon(twinsResult.demand.min_price, 1)} TON
                       </p>
                     </div>
                     <div className="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] px-2.5 py-1.5">
-                      <p className="text-[9.5px] font-bold text-[#64748B]">Медіана</p>
+                      <p className="text-[9.5px] font-bold text-[#64748B]">
+                        {L('Медіана', 'Медиана', 'Median')}
+                      </p>
                       <p className="text-[13px] font-extrabold text-[#0B1120]">
                         {formatTon(twinsResult.demand.median_price, 1)} TON
                       </p>
                     </div>
                     <div className="rounded-xl bg-[#E8F5FE]/65 border border-[#BAE3FC] px-2.5 py-1.5">
-                      <p className="text-[9.5px] font-bold text-[#0077C8]">Швидк. ціна</p>
+                      <p className="text-[9.5px] font-bold text-[#0077C8]">
+                        {L('Швидк. ціна', 'Быстр. цена', 'Fast sell')}
+                      </p>
                       <p className="text-[13px] font-extrabold text-[#0077C8]">
                         {formatTon(twinsResult.demand.recommended_sell, 1)} TON
                       </p>
@@ -1065,7 +1145,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                   </div>
 
                   <p className="text-[11px] font-medium text-[#334155] leading-snug">
-                    {twinsResult.demand.demand_summary}
+                    {translateDynamicLabel(twinsResult.demand.demand_summary, lang)}
                   </p>
                 </div>
               </div>
@@ -1096,7 +1176,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                             : 'bg-[#F4F7FB] text-[#334155] hover:bg-[#E8F5FE] hover:text-[#0077C8]'
                         }`}
                       >
-                        {m.label}{' '}
+                        {m.key === 'all' ? L('Всі', 'Все', 'All') : m.label}{' '}
                         <span className={active ? 'text-white/85' : 'text-[#64748B]'}>
                           ({mCount})
                         </span>
@@ -1107,7 +1187,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
 
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="text-[11px] font-extrabold text-[#0B1120] tabular-nums">
-                    {filteredTwins.length} лотів
+                    {filteredTwins.length} {L('лотів', 'лотов', 'lots')}
                   </span>
                   <select
                     value={twinsSort}
@@ -1120,9 +1200,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                     }}
                     className="h-8 px-2.5 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] text-[#0B1120] text-[11px] font-bold focus:outline-none focus:border-[#0098EA] cursor-pointer"
                   >
-                    <option value="similarity">Схожість 1:1</option>
-                    <option value="price_asc">Дешевші</option>
-                    <option value="discount_desc">Вигода</option>
+                    <option value="similarity">{L('Схожість 1:1', 'Схожесть 1:1', '1:1 Similarity')}</option>
+                    <option value="price_asc">{L('Дешевші', 'Дешевле', 'Lowest price')}</option>
+                    <option value="discount_desc">{L('Вигода', 'Выгода', 'Best deal')}</option>
                   </select>
                 </div>
               </div>
@@ -1131,10 +1211,18 @@ export const SniperPage: React.FC<SniperPageProps> = ({
               {filteredTwins.length === 0 ? (
                 <div className="ton-card rounded-2xl p-8 text-center max-w-md mx-auto">
                   <p className="text-sm font-bold text-[#0B1120]">
-                    Двійників у продажу зараз не знайдено
+                    {L(
+                      'Двійників у продажу зараз не знайдено',
+                      'Двойников в продаже сейчас не найдено',
+                      'No twins currently listed for sale',
+                    )}
                   </p>
                   <p className="text-xs text-[#64748B] mt-1">
-                    Це рідкісний вигляд або спробуйте обрати вкладку «Всі» маркети.
+                    {L(
+                      'Це рідкісний вигляд або спробуйте обрати вкладку «Всі» маркети.',
+                      'Это редкий вид или попробуйте выбрать вкладку «Все» маркеты.',
+                      'This is a rare look, or try selecting the "All" markets tab.',
+                    )}
                   </p>
                 </div>
               ) : (
@@ -1146,7 +1234,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                         ? 'Off-chain'
                         : item.listing_status === 'onchain_wallet'
                           ? 'On-chain'
-                          : 'На продажі';
+                          : L('На продажі', 'В продаже', 'On sale');
                     return (
                       <NftCard
                         key={item.id}
@@ -1174,7 +1262,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
           >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-extrabold text-[#0B1120]">
-                Нове правило Снайпера
+                {L('Нове правило Снайпера', 'Новое правило Снайпера', 'New Sniper Rule')}
               </h3>
               <button
                 type="button"
@@ -1187,19 +1275,27 @@ export const SniperPage: React.FC<SniperPageProps> = ({
 
             <div className="space-y-2.5 text-xs">
               <div>
-                <label className="block font-bold text-[#334155] mb-1">Назва правила</label>
+                <label className="block font-bold text-[#334155] mb-1">
+                  {L('Назва правила', 'Название правила', 'Rule name')}
+                </label>
                 <input
                   type="text"
                   required
                   value={ruleForm.name}
                   onChange={(e) => setRuleForm({ ...ruleForm, name: e.target.value })}
-                  placeholder="Напр.: Троянди -20% або Рідкісний Пепе"
+                  placeholder={L(
+                    'Напр.: Троянди -20% або Рідкісний Пепе',
+                    'Напр.: Розы -20% или Редкий Пепе',
+                    'e.g. Roses -20% or Rare Pepe',
+                  )}
                   className="w-full h-10 px-3 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] font-semibold focus:outline-none focus:border-[#0098EA]"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-[#334155] mb-1">Колекція</label>
+                <label className="block font-bold text-[#334155] mb-1">
+                  {L('Колекція', 'Коллекция', 'Collection')}
+                </label>
                 <select
                   value={ruleForm.collection_short_name}
                   onChange={(e) => {
@@ -1213,10 +1309,10 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                   }}
                   className="w-full h-10 px-3 rounded-xl bg-[#F4F7FB] border border-[#E2E8F0] font-semibold focus:outline-none focus:border-[#0098EA]"
                 >
-                  <option value="">Всі колекції</option>
+                  <option value="">{L('Всі колекції', 'Все коллекции', 'All collections')}</option>
                   {collections.map((c) => (
                     <option key={c.short_name} value={c.short_name}>
-                      {c.name} (Флор {formatTon(c.floor_price)} TON)
+                      {c.name} ({L('Флор', 'Флор', 'Floor')} {formatTon(c.floor_price)} TON)
                     </option>
                   ))}
                 </select>
@@ -1224,7 +1320,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-bold text-[#334155] mb-1">Модель (опц.)</label>
+                  <label className="block font-bold text-[#334155] mb-1">
+                    {L('Модель (опц.)', 'Модель (опц.)', 'Model (opt.)')}
+                  </label>
                   <input
                     type="text"
                     value={ruleForm.model_filter}
@@ -1234,7 +1332,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-[#334155] mb-1">Фон (опц.)</label>
+                  <label className="block font-bold text-[#334155] mb-1">
+                    {L('Фон (опц.)', 'Фон (опц.)', 'Backdrop (opt.)')}
+                  </label>
                   <input
                     type="text"
                     value={ruleForm.backdrop_filter}
@@ -1249,7 +1349,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block font-bold text-[#334155] mb-1">Макс. ціна (TON)</label>
+                  <label className="block font-bold text-[#334155] mb-1">
+                    {L('Макс. ціна (TON)', 'Макс. цена (TON)', 'Max price (TON)')}
+                  </label>
                   <input
                     type="number"
                     step="0.1"
@@ -1264,7 +1366,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-[#334155] mb-1">Мін. дисконт (%)</label>
+                  <label className="block font-bold text-[#334155] mb-1">
+                    {L('Мін. дисконт (%)', 'Мин. дисконт (%)', 'Min discount (%)')}
+                  </label>
                   <input
                     type="number"
                     step="1"
@@ -1282,7 +1386,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
 
               {/* Mode */}
               <div>
-                <label className="block font-bold text-[#334155] mb-1">Режим реакції</label>
+                <label className="block font-bold text-[#334155] mb-1">
+                  {L('Режим реакції', 'Режим реакции', 'Action mode')}
+                </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1294,7 +1400,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                     }`}
                   >
                     <Bell className="w-3.5 h-3.5" />
-                    <span>Алерт в Telegram</span>
+                    <span>{L('Алерт в Telegram', 'Алерт в Telegram', 'Telegram Alert')}</span>
                   </button>
                   <button
                     type="button"
@@ -1306,14 +1412,16 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                     }`}
                   >
                     <Zap className="w-3.5 h-3.5" />
-                    <span>Автобай</span>
+                    <span>{t('sniper.autobuy')}</span>
                   </button>
                 </div>
               </div>
 
               {/* Markets */}
               <div>
-                <label className="block font-bold text-[#334155] mb-1">Маркети</label>
+                <label className="block font-bold text-[#334155] mb-1">
+                  {L('Маркети', 'Маркеты', 'Markets')}
+                </label>
                 <div className="grid grid-cols-4 gap-1.5">
                   {ALL_MARKETS.map((m) => {
                     const checked = ruleForm.markets.includes(m);
@@ -1338,7 +1446,11 @@ export const SniperPage: React.FC<SniperPageProps> = ({
               <label className="flex items-center justify-between p-3 rounded-xl bg-[#F4F7FB] border border-[#CBD5E1] cursor-pointer">
                 <span className="font-bold text-[#0B1120] flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-[#0098EA]" />
-                  Тільки Монохром (в тон фону)
+                  {L(
+                    'Тільки Монохром (в тон фону)',
+                    'Только Монохром (в тон фона)',
+                    'Monochrome only (tone-on-tone)',
+                  )}
                 </span>
                 <input
                   type="checkbox"
@@ -1353,7 +1465,11 @@ export const SniperPage: React.FC<SniperPageProps> = ({
               <label className="flex items-center justify-between p-3 rounded-xl bg-[#E8F5FE] border border-[#BAE3FC] cursor-pointer">
                 <span className="font-bold text-[#0B1120] flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-[#0098EA]" />
-                  Тільки рідкісні комбо (пара трейтів)
+                  {L(
+                    'Тільки рідкісні комбо (пара трейтів)',
+                    'Только редкие комбо (пара трейтов)',
+                    'Rare combos only (trait pair)',
+                  )}
                 </span>
                 <input
                   type="checkbox"
@@ -1371,7 +1487,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
               disabled={savingRule}
               className="w-full ton-btn-primary h-11 rounded-xl font-bold text-sm cursor-pointer disabled:opacity-60"
             >
-              {savingRule ? 'Збереження...' : 'Створити правило'}
+              {savingRule
+                ? L('Збереження...', 'Сохранение...', 'Saving...')
+                : L('Створити правило', 'Создать правило', 'Create rule')}
             </button>
           </form>
         </div>
@@ -1387,7 +1505,7 @@ export const SniperPage: React.FC<SniperPageProps> = ({
           >
             <div className="flex items-center justify-between">
               <h3 className="font-display text-base font-extrabold text-[#0B1120]">
-                Новий офер · {offerTarget.collection_name}
+                {L('Новий офер', 'Новый оффер', 'New offer')} · {offerTarget.collection_name}
               </h3>
               <button
                 type="button"
@@ -1399,13 +1517,15 @@ export const SniperPage: React.FC<SniperPageProps> = ({
             </div>
 
             <div className="rounded-xl p-2.5 bg-[#E8F5FE] border border-[#BAE3FC] text-[#0077C8] text-xs font-semibold tabular-nums flex justify-between">
-              <span>Поточний флор: {formatTon(offerTarget.floor_price)} TON</span>
-              <span>Топ офер: {formatTon(offerTarget.best_offer)} TON</span>
+              <span>{L('Поточний флор', 'Текущий флор', 'Current floor')}: {formatTon(offerTarget.floor_price)} TON</span>
+              <span>{L('Топ офер', 'Топ оффер', 'Top offer')}: {formatTon(offerTarget.best_offer)} TON</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>
-                <label className="block font-bold text-[#334155] mb-1">Ваша ставка (TON)</label>
+                <label className="block font-bold text-[#334155] mb-1">
+                  {L('Ваша ставка (TON)', 'Ваша ставка (TON)', 'Your bid (TON)')}
+                </label>
                 <input
                   type="number"
                   step="0.05"
@@ -1416,7 +1536,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-bold text-[#334155] mb-1">Макс. ліміт (TON)</label>
+                <label className="block font-bold text-[#334155] mb-1">
+                  {L('Макс. ліміт (TON)', 'Макс. лимит (TON)', 'Max limit (TON)')}
+                </label>
                 <input
                   type="number"
                   step="0.05"
@@ -1429,7 +1551,9 @@ export const SniperPage: React.FC<SniperPageProps> = ({
             </div>
 
             <div className="text-xs">
-              <label className="block font-bold text-[#334155] mb-1">Маркет</label>
+              <label className="block font-bold text-[#334155] mb-1">
+                {L('Маркет', 'Маркет', 'Market')}
+              </label>
               <select
                 value={offerMarket}
                 onChange={(e) => setOfferMarket(e.target.value)}
@@ -1445,7 +1569,11 @@ export const SniperPage: React.FC<SniperPageProps> = ({
 
             <label className="flex items-center justify-between p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs cursor-pointer">
               <span className="font-bold text-[#0B1120]">
-                Авто-перебиття конкурентів (+0.1 TON до ліміту)
+                {L(
+                  'Авто-перебиття конкурентів (+0.1 TON до ліміту)',
+                  'Авто-перебитие конкурентов (+0.1 TON до лимита)',
+                  'Auto-outbid competitors (+0.1 TON up to limit)',
+                )}
               </span>
               <input
                 type="checkbox"
@@ -1472,7 +1600,13 @@ export const SniperPage: React.FC<SniperPageProps> = ({
               }}
               className="w-full ton-btn-primary h-11 rounded-xl font-bold text-sm inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <span>Зробити реальний офер на маркеті</span>
+              <span>
+                {L(
+                  'Зробити реальний офер на маркеті',
+                  'Сделать реальный оффер на маркете',
+                  'Place live offer on marketplace',
+                )}
+              </span>
               <ExternalLink className="w-4 h-4" />
             </button>
 
@@ -1481,7 +1615,13 @@ export const SniperPage: React.FC<SniperPageProps> = ({
               disabled={savingOffer}
               className="w-full h-10 rounded-xl bg-[#E8F5FE] hover:bg-[#D4ECFD] border border-[#BAE3FC] text-[#0077C8] text-xs font-extrabold cursor-pointer disabled:opacity-60 transition-colors"
             >
-              {savingOffer ? 'Збереження...' : 'Зберегти офер у трекері GiftKit'}
+              {savingOffer
+                ? L('Збереження...', 'Сохранение...', 'Saving...')
+                : L(
+                    'Зберегти офер у трекері GiftKit',
+                    'Сохранить оффер в трекере GiftKit',
+                    'Save offer in GiftKit tracker',
+                  )}
             </button>
           </form>
         </div>

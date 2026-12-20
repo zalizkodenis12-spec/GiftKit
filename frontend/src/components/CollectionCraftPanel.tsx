@@ -2,6 +2,7 @@ import React from 'react';
 import { Flame, Layers, Sparkles } from 'lucide-react';
 import type { CollectionCraftsResponse } from '../types/api';
 import { formatTon, haptic } from '../utils/format';
+import { useI18n } from '../i18n';
 
 interface CollectionCraftPanelProps {
   data: CollectionCraftsResponse | null;
@@ -14,6 +15,11 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
   loading,
   onInspectModel,
 }) => {
+  const { lang } = useI18n();
+  const L = (ua: string, ru: string, en: string) => (lang === 'en' ? en : lang === 'ru' ? ru : ua);
+  const numLocale = lang === 'en' ? 'en-US' : lang === 'ru' ? 'ru-RU' : 'uk-UA';
+  const pcsLabel = L('шт', 'шт', 'pcs');
+
   if (loading && !data) {
     return <div className="ton-card rounded-2xl p-6 h-56 animate-pulse bg-white" />;
   }
@@ -39,15 +45,19 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
           <div>
             <h3 className="font-display text-[14px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-[#0098EA]" />
-              Крафти та рідкісні моделі · {data.collection_name}
+              {L('Крафти та рідкісні моделі', 'Крафты и редкие модели', 'Crafts & Rare Models')} · {data.collection_name}
             </h3>
             <p className="text-[11px] font-medium text-[#64748B] mt-0.5">
-              Крафтові та ультра-рідкісні моделі з мінімальним тиражем у колекції (дані Portals Live)
+              {L(
+                'Крафтові та ультра-рідкісні моделі з мінімальним тиражем у колекції (дані Portals Live)',
+                'Крафтовые и ультра-редкие модели с минимальным тиражом в коллекции (данные Portals Live)',
+                'Crafted and ultra-rare models with the lowest supply in the collection (Portals Live)',
+              )}
             </p>
           </div>
           {data.history_since && (
             <span className="text-[10px] font-semibold text-[#64748B]">
-              Історія з {data.history_since}
+              {L('Історія з', 'История с', 'History since')} {data.history_since}
             </span>
           )}
         </div>
@@ -56,26 +66,26 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 tabular-nums">
           <div className="rounded-xl p-3 bg-[#E8F5FE]/65 border border-[#BAE3FC]">
             <p className="font-display text-[18px] font-extrabold text-[#0077C8]">
-              {data.tiers.legendary.toLocaleString('uk-UA')} шт
+              {data.tiers.legendary.toLocaleString(numLocale)} {pcsLabel}
             </p>
             <p className="text-[10.5px] font-bold text-[#334155]">
-              LEGENDARY (до 5 шт на модель)
+              LEGENDARY ({L('до 5 шт на модель', 'до 5 шт на модель', 'up to 5 pcs per model')})
             </p>
           </div>
           <div className="rounded-xl p-3 bg-[#F8FAFC] border border-[#E2E8F0]">
             <p className="font-display text-[18px] font-extrabold text-[#0098EA]">
-              {data.tiers.epic.toLocaleString('uk-UA')} шт
+              {data.tiers.epic.toLocaleString(numLocale)} {pcsLabel}
             </p>
             <p className="text-[10.5px] font-semibold text-[#64748B]">
-              EPIC (до 25 шт на модель)
+              EPIC ({L('до 25 шт на модель', 'до 25 шт на модель', 'up to 25 pcs per model')})
             </p>
           </div>
           <div className="rounded-xl p-3 bg-[#F8FAFC] border border-[#E2E8F0]">
             <p className="font-display text-[18px] font-extrabold text-[#0B1120]">
-              {data.tiers.rare.toLocaleString('uk-UA')} шт
+              {data.tiers.rare.toLocaleString(numLocale)} {pcsLabel}
             </p>
             <p className="text-[10.5px] font-semibold text-[#64748B]">
-              RARE (до 80 шт на модель)
+              RARE ({L('до 80 шт на модель', 'до 80 шт на модель', 'up to 80 pcs per model')})
             </p>
           </div>
         </div>
@@ -86,23 +96,23 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
             <table className="w-full text-xs tabular-nums border-collapse">
               <thead>
                 <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] divide-x divide-[#E2E8F0] text-[#64748B] text-[10.5px]">
-                  <th className="text-left py-2.5 px-3 font-bold">Показник</th>
-                  <th className="text-right py-2.5 px-3 font-bold">Доба</th>
-                  <th className="text-right py-2.5 px-3 font-bold">7 днів</th>
-                  <th className="text-right py-2.5 px-3 font-bold">30 днів</th>
-                  <th className="text-right py-2.5 px-3 font-bold">Всього</th>
+                  <th className="text-left py-2.5 px-3 font-bold">{L('Показник', 'Показатель', 'Metric')}</th>
+                  <th className="text-right py-2.5 px-3 font-bold">{L('Доба', 'Сутки', '24h')}</th>
+                  <th className="text-right py-2.5 px-3 font-bold">{L('7 днів', '7 дней', '7d')}</th>
+                  <th className="text-right py-2.5 px-3 font-bold">{L('30 днів', '30 дней', '30d')}</th>
+                  <th className="text-right py-2.5 px-3 font-bold">{L('Всього', 'Всего', 'Total')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
                 <tr className="divide-x divide-[#E2E8F0] bg-white">
-                  <td className="py-2.5 px-3 font-bold text-[#0B1120]">Успішні крафти</td>
+                  <td className="py-2.5 px-3 font-bold text-[#0B1120]">{L('Успішні крафти', 'Успешные крафты', 'Successful Crafts')}</td>
                   <td className="py-2.5 px-3 text-right font-extrabold text-[#0098EA]">{s.day.success}</td>
                   <td className="py-2.5 px-3 text-right font-extrabold text-[#0098EA]">{s.week.success}</td>
                   <td className="py-2.5 px-3 text-right font-extrabold text-[#0098EA]">{s.month.success}</td>
                   <td className="py-2.5 px-3 text-right font-extrabold text-[#0B1120]">{s.all.success}</td>
                 </tr>
                 <tr className="divide-x divide-[#E2E8F0] bg-[#FAFCFF]">
-                  <td className="py-2.5 px-3 font-bold text-[#334155]">Невдалі спроби</td>
+                  <td className="py-2.5 px-3 font-bold text-[#334155]">{L('Невдалі спроби', 'Неудачные попытки', 'Failed Attempts')}</td>
                   <td className="py-2.5 px-3 text-right font-bold text-[#64748B]">
                     {s.day.failed !== null ? `≈ ${s.day.failed}` : '—'}
                   </td>
@@ -113,7 +123,7 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
                   <td className="py-2.5 px-3 text-right font-bold text-[#64748B]">—</td>
                 </tr>
                 <tr className="divide-x divide-[#E2E8F0] bg-white">
-                  <td className="py-2.5 px-3 font-bold text-[#0B1120]">Згоріло подарунків</td>
+                  <td className="py-2.5 px-3 font-bold text-[#0B1120]">{L('Згоріло подарунків', 'Сгорело подарков', 'Burned Gifts')}</td>
                   <td className="py-2.5 px-3 text-right font-extrabold text-[#0B1120]">{s.day.burned}</td>
                   <td className="py-2.5 px-3 text-right font-extrabold text-[#0B1120]">{s.week.burned}</td>
                   <td className="py-2.5 px-3 text-right font-extrabold text-[#0B1120]">{s.month.burned}</td>
@@ -130,7 +140,11 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
         <section className="ton-card rounded-2xl p-3.5 sm:p-4 space-y-2.5">
           <h3 className="font-display text-[13.5px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
             <Flame className="w-4 h-4 text-[#0098EA]" />
-            Динаміка крафтів та спалення (останні {data.by_day.length} днів)
+            {L(
+              `Динаміка крафтів та спалення (останні ${data.by_day.length} днів)`,
+              `Динамика крафтов и сжигания (последние ${data.by_day.length} дней)`,
+              `Craft & Burn Dynamics (last ${data.by_day.length} days)`,
+            )}
           </h3>
           <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5 tabular-nums">
             {[...data.by_day].reverse().map((row) => {
@@ -147,7 +161,11 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
                     <div style={{ width: `${burnPct}%` }} className="bg-[#94A3B8] h-full" />
                   </div>
                   <span className="text-[10.5px] font-extrabold text-[#0077C8] shrink-0">
-                    +{row.crafted} крафт / -{row.burned} спал.
+                    {L(
+                      `+${row.crafted} крафт / -${row.burned} спал.`,
+                      `+${row.crafted} крафт / -${row.burned} сожж.`,
+                      `+${row.crafted} craft / -${row.burned} burn`,
+                    )}
                   </span>
                 </div>
               );
@@ -161,27 +179,35 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
         <div className="flex items-center justify-between gap-2">
           <h3 className="font-display text-[13.5px] font-extrabold text-[#0B1120] flex items-center gap-1.5">
             <Layers className="w-4 h-4 text-[#0098EA]" />
-            Крафтові та рідкісні моделі ({data.crafted_models.length})
+            {L(
+              `Крафтові та рідкісні моделі (${data.crafted_models.length})`,
+              `Крафтовые и редкие модели (${data.crafted_models.length})`,
+              `Crafted & Rare Models (${data.crafted_models.length})`,
+            )}
           </h3>
           <span className="text-[10.5px] font-semibold text-[#64748B]">
-            Натисніть на рядок для X-Ray
+            {L('Натисніть на рядок для X-Ray', 'Нажмите на строку для X-Ray', 'Click a row for X-Ray')}
           </span>
         </div>
 
         {data.crafted_models.length === 0 ? (
           <p className="text-xs text-[#64748B] text-center py-6">
-            Для цієї колекції рідкісні моделі ще завантажуються.
+            {L(
+              'Для цієї колекції рідкісні моделі ще завантажуються.',
+              'Для этой коллекции редкие модели ещё загружаются.',
+              'Rare models for this collection are still loading.',
+            )}
           </p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-[#E2E8F0]">
             <table className="w-full text-xs tabular-nums border-collapse">
               <thead>
                 <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] divide-x divide-[#E2E8F0] text-[#64748B] text-[10.5px]">
-                  <th className="text-left py-2.5 px-3 font-bold">Модель</th>
-                  <th className="text-center py-2.5 px-3 font-bold w-24">Рідкість</th>
-                  <th className="text-right py-2.5 px-3 font-bold w-24">Живих</th>
-                  <th className="text-right py-2.5 px-3 font-bold w-36">Флор / Продаж</th>
-                  <th className="text-right py-2.5 px-3 font-bold w-36">Остання продажа</th>
+                  <th className="text-left py-2.5 px-3 font-bold">{L('Модель', 'Модель', 'Model')}</th>
+                  <th className="text-center py-2.5 px-3 font-bold w-24">{L('Рідкість', 'Редкость', 'Rarity')}</th>
+                  <th className="text-right py-2.5 px-3 font-bold w-24">{L('Живих', 'Живых', 'Alive')}</th>
+                  <th className="text-right py-2.5 px-3 font-bold w-36">{L('Флор / Продаж', 'Флор / Продажа', 'Floor / Sale')}</th>
+                  <th className="text-right py-2.5 px-3 font-bold w-36">{L('Остання продажа', 'Последняя продажа', 'Last Sale')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
@@ -222,20 +248,32 @@ export const CollectionCraftPanel: React.FC<CollectionCraftPanelProps> = ({
                       </span>
                     </td>
                     <td className="py-2.5 px-3 text-right font-extrabold text-[#0B1120]">
-                      {m.alive.toLocaleString('uk-UA')} шт
+                      {m.alive.toLocaleString(numLocale)} {pcsLabel}
                     </td>
                     <td className="py-2.5 px-3 text-right font-extrabold text-[#0098EA]">
                       {m.min_price ? (
                         <>
-                          <span>від {formatTon(m.min_price, 1)} TON</span>
+                          <span>
+                            {L(
+                              `від ${formatTon(m.min_price, 1)} TON`,
+                              `от ${formatTon(m.min_price, 1)} TON`,
+                              `from ${formatTon(m.min_price, 1)} TON`,
+                            )}
+                          </span>
                           {m.on_sale_count > 0 && (
                             <span className="block text-[10px] font-semibold text-[#64748B]">
-                              {m.on_sale_count} на маркеті
+                              {L(
+                                `${m.on_sale_count} на маркеті`,
+                                `${m.on_sale_count} на маркете`,
+                                `${m.on_sale_count} listed`,
+                              )}
                             </span>
                           )}
                         </>
                       ) : (
-                        <span className="text-[#94A3B8] font-semibold">немає в продажі</span>
+                        <span className="text-[#94A3B8] font-semibold">
+                          {L('немає в продажі', 'нет в продаже', 'not listed')}
+                        </span>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-bold text-[#334155]">
